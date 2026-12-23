@@ -43,6 +43,10 @@ public class SeatService {
         return seatRepository.findByIds(seatIds);
     }
 
+    public List<SeatType> getAllSeatTypes() {
+        return seatTypeRepository.getAllSeatTypes();
+    }
+
     // Lấy danh sách ghế theo phòng, kèm trạng thái lock từ Redis
     public List<Seat> getOriginalSeatsByRoomId(Long roomId) {
         return seatRepository.findByRoomId(roomId);
