@@ -1,5 +1,6 @@
 package com.uit.backend_cinema.unit_test;
 
+import com.uit.backend_cinema.modules.price_config.domain.entity.PriceConfig;
 import com.uit.backend_cinema.modules.price_config.domain.helper.DayType;
 import com.uit.backend_cinema.modules.price_config.domain.helper.MovieFormat;
 import com.uit.backend_cinema.modules.price_config.domain.helper.TimeSlot;
@@ -19,6 +20,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -115,5 +117,56 @@ class PriceConfigServiceTest {
                 () -> priceConfigService.getPriceMultiplier(null, MovieFormat.TYPE_2D));
         assertThrows(IllegalArgumentException.class,
                 () -> priceConfigService.getPriceMultiplier(LocalDateTime.now(), null));
+    }
+
+    @Test
+    @DisplayName("Price config: cập nhật hệ số không làm mất hay đổi chiều cấu hình đang lưu")
+    void updatePriceConfigKeepsDimensions() {
+        PriceConfig format3D = config(1L, "1.30");
+        format3D.setMovieFormat(MovieFormat.TYPE_3D);
+        PriceConfig weekend = config(2L, "1.20");
+        weekend.setDayType(DayType.WEEKEND);
+        PriceConfig weekdayMorning = config(3L, "0.80");
+        weekdayMorning.setDayType(DayType.WEEKDAY);
+        weekdayMorning.setTimeSlot(TimeSlot.MORNING);
+        when(priceConfigRepository.findByConfigId(1L)).thenReturn(Optional.of(format3D));
+        when(priceConfigRepository.findByConfigId(2L)).thenReturn(Optional.of(weekend));
+        when(priceConfigRepository.findByConfigId(3L)).thenReturn(Optional.of(weekdayMorning));
+        when(priceConfigRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        PriceConfig updated3D = priceConfigService.updatePriceConfig(config(1L, "1.40"));
+        PriceConfig updatedWeekend = priceConfigService.updatePriceConfig(config(2L, "1.25"));
+        PriceConfig otherDimension = config(3L, "0.85");
+        otherDimension.setTimeSlot(TimeSlot.EVENING);
+        PriceConfig updatedMorning = priceConfigService.updatePriceConfig(otherDimension);
+
+        assertEquals(new BigDecimal("1.40"), updated3D.getMultiplier());
+        assertEquals(MovieFormat.TYPE_3D, updated3D.getMovieFormat());
+        assertEquals(new BigDecimal("1.25"), updatedWeekend.getMultiplier());
+        assertEquals(DayType.WEEKEND, updatedWeekend.getDayType());
+        assertEquals(new BigDecimal("0.85"), updatedMorning.getMultiplier());
+        assertEquals(DayType.WEEKDAY, updatedMorning.getDayType());
+        assertEquals(TimeSlot.MORNING, updatedMorning.getTimeSlot());
+    }
+
+    @Test
+    @DisplayName("Price config: dòng đã mất hết chiều thì gửi lại được để khôi phục")
+    void updatePriceConfigRestoresLostDimensions() {
+        when(priceConfigRepository.findByConfigId(1L)).thenReturn(Optional.of(config(1L, "1.30")));
+        when(priceConfigRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        PriceConfig request = config(1L, "1.40");
+        request.setMovieFormat(MovieFormat.TYPE_3D);
+
+        PriceConfig updated = priceConfigService.updatePriceConfig(request);
+
+        assertEquals(MovieFormat.TYPE_3D, updated.getMovieFormat());
+        assertEquals(new BigDecimal("1.40"), updated.getMultiplier());
+    }
+
+    private PriceConfig config(Long configId, String multiplier) {
+        PriceConfig config = new PriceConfig();
+        config.setConfigId(configId);
+        config.setMultiplier(new BigDecimal(multiplier));
+        return config;
     }
 }

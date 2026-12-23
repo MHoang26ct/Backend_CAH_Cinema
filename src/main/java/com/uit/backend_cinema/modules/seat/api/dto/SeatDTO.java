@@ -23,4 +23,7 @@ public class SeatDTO {
     private Boolean isLocked;  // true = đang có người giữ (từ Redis)
     private Boolean isSold;    // true = đã bán vé cuối cùng cho showtime
     private String occupancyStatus; // AVAILABLE, LOCKED, SOLD
+
+    // Giá ghế ở suất chiếu, chưa gồm giảm giá hạng/voucher/bán muộn — null nếu lấy ghế theo phòng
+    private BigDecimal price;
 }

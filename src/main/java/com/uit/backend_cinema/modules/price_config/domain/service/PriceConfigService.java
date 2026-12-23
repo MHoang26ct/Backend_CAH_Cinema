@@ -48,11 +48,16 @@ public class PriceConfigService {
         if (existingPriceConfig.isEmpty()) {
             throw new IllegalArgumentException("Cấu hình giá không tồn tại");
         }
-        existingPriceConfig.get().setDayType(priceConfig.getDayType());
-        existingPriceConfig.get().setTimeSlot(priceConfig.getTimeSlot());
-        existingPriceConfig.get().setMovieFormat(priceConfig.getMovieFormat());
-        existingPriceConfig.get().setMultiplier(priceConfig.getMultiplier());
-        return priceConfigRepository.save(existingPriceConfig.get());
+        // Chỉ đổi hệ số: dayType/timeSlot/movieFormat định danh dòng cấu hình nên giữ nguyên
+        PriceConfig existing = existingPriceConfig.get();
+        if (existing.getDayType() == null && existing.getTimeSlot() == null && existing.getMovieFormat() == null) {
+            // Dòng đã mất hết chiều do lỗi cập nhật trước đây: cho phép gửi lại để khôi phục
+            existing.setDayType(priceConfig.getDayType());
+            existing.setTimeSlot(priceConfig.getTimeSlot());
+            existing.setMovieFormat(priceConfig.getMovieFormat());
+        }
+        existing.setMultiplier(priceConfig.getMultiplier());
+        return priceConfigRepository.save(existing);
     }
 
     public BigDecimal getPriceMultiplier(LocalDateTime datetime, MovieFormat format) {
