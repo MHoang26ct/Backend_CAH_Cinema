@@ -5,9 +5,14 @@
 | Method | Endpoint | Request |
 | --- | --- | --- |
 | `POST` | `/api/v1/admin/seats/create` | Mảng không rỗng các seat: `roomId`, `row`, `col`, `seatTypeId` |
+| `GET` | `/api/v1/admin/seats/types` | — |
 | `GET` | `/api/v1/admin/seats/rooms/{roomId}` | — |
 | `DELETE` | `/api/v1/admin/seats/delete/{roomId}` | — |
-| `PUT` | `/api/v1/admin/seats/replace` | `roomId`, `seats` (mảng không rỗng) |
+| `PUT` | `/api/v1/admin/seats/replace` | `roomId`, `seats` (mảng không rỗng, phần tử như `create`) |
+
+`row` và `col` nhận giá trị từ `1` trở lên (hàng A là `1`), cho phép số lẻ như `1.5`.
+
+`GET /api/v1/admin/seats/types` trả danh sách loại ghế, mỗi phần tử gồm `seatTypeId`, `typeName`, `priceMultiplier`; dùng `seatTypeId` này khi tạo hoặc thay sơ đồ.
 
 ## Staff / Admin
 

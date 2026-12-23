@@ -19,6 +19,7 @@ import com.uit.backend_cinema.common.util.ApiResponse;
 import com.uit.backend_cinema.modules.seat.api.dto.CreateSeatDTO;
 import com.uit.backend_cinema.modules.seat.api.dto.ReplaceSeatMapRequestDTO;
 import com.uit.backend_cinema.modules.seat.api.dto.SeatDTO;
+import com.uit.backend_cinema.modules.seat.api.dto.SeatTypeDTO;
 import com.uit.backend_cinema.modules.seat.api.mapper.SeatApiMapper;
 import com.uit.backend_cinema.modules.seat.domain.entity.Seat;
 import com.uit.backend_cinema.modules.seat.domain.service.SeatMapService;
@@ -69,6 +70,15 @@ public class AdminSeatController {
         seatMapService.replaceSeatMap(requestDTO.getRoomId(), newSeats);
         return ResponseEntity.ok(ApiResponse.success(
                 "Thay thế sơ đồ ghế thành công. Suất chiếu sau 7 ngày đã được chuyển sang phòng mới."));
+    }
+
+    @GetMapping("/types")
+    public ResponseEntity<?> getAllSeatTypes() {
+        List<SeatTypeDTO> seatTypes = seatService.getAllSeatTypes()
+                .stream()
+                .map(seatApiMapper::toDto)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success(seatTypes));
     }
 
     @GetMapping("/rooms/{roomId}")
