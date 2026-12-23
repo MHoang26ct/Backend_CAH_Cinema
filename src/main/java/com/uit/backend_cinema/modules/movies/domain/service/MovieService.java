@@ -1,5 +1,6 @@
 package com.uit.backend_cinema.modules.movies.domain.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -56,6 +57,12 @@ public class MovieService {
                 .orElseThrow(() -> new BusinessException("Không tìm thấy phim", ErrorCode.RESOURCE_NOT_FOUND));
     }
 
+    /** Dùng cho thông báo hủy suất: phim có thể đã bị xóa trước khi email được gửi. */
+    public Movie getByIdIncludingDeleted(Long movieId) {
+        return movieRepository.findByIdIncludingDeleted(movieId)
+                .orElseThrow(() -> new BusinessException("Không tìm thấy phim", ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
     @Transactional
     public Movie createMovie(Movie movie) {
         boolean isDuplicate = movieRepository.isDuplicate(movie.getTitle(), movie.getReleaseDate());
@@ -91,7 +98,12 @@ public class MovieService {
             throw new BusinessException("Phim không tồn tại", ErrorCode.RESOURCE_NOT_FOUND);
         }
         Movie movie = movieOpt.get();
-        showtimeRepository.softDeleteByMovieId(id);
+        LocalDateTime now = LocalDateTime.now();
+        if (showtimeRepository.lockUnfinishedByMovieIdAndCheckBookings(id, now)) {
+            throw new BusinessException("Không thể xóa phim vì còn suất chiếu đã bán vé. Hãy hủy suất chiếu trước.",
+                    ErrorCode.SHOWTIME_SCHEDULE_LOCKED);
+        }
+        showtimeRepository.softDeleteUnfinishedByMovieId(id, now);
         movie.setIsDeleted(true);
         return movieRepository.save(movie);
     }

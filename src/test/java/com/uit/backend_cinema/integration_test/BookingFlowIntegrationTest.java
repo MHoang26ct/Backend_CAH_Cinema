@@ -65,6 +65,24 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
     private com.uit.backend_cinema.modules.showtime.domain.service.ShowtimeCancellationService cancellationService;
 
     @Autowired
+    private com.uit.backend_cinema.modules.showtime.domain.service.ShowtimeService showtimeService;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.movies.domain.service.MovieService movieService;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.cinema.domain.service.RoomService roomService;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.cinema.domain.service.CinemaService cinemaService;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.movies.infrastructure.repository.JpaMovieRepository jpaMovieRepository;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.cinema.infrastructure.repository.JpaCinemaRepository jpaCinemaRepository;
+
+    @Autowired
     private JpaBookingRepository jpaBookingRepository;
 
     @Autowired
@@ -81,6 +99,9 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
 
     @Autowired
     private JpaRoomRepository jpaRoomRepository;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Autowired
     private JpaSeatRepository jpaSeatRepository;
@@ -108,7 +129,8 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
         jpaBookingRepository.deleteAllInBatch();
         jpaPaymentConfirmationRepository.deleteAllInBatch();
         jpaOutboxEventRepository.deleteAllInBatch();
-        jpaSeatRepository.deleteAllInBatch();
+        // SQLRestriction bỏ qua ghế đã xóa mềm nên phải xóa thẳng để không vướng khóa ngoại.
+        jdbcTemplate.update("delete from seats");
         jpaSeatTypeRepository.deleteAllInBatch();
         jpaShowtimeRepository.deleteAllInBatch();
         jpaRoomRepository.deleteAllInBatch();
@@ -282,6 +304,94 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
         assertThrows(com.uit.backend_cinema.common.exception.BusinessException.class,
                 () -> bookingService.confirmPaymentByGateway(bookingId, "cancelled-payment", "MOMO"));
         assertTrue(jpaPaymentConfirmationRepository.findAll().isEmpty());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ShowtimeStatus.class, names = {"SOLD_OUT", "HIDDEN"})
+    void cancelByRoomIncludesSoldOutAndHiddenShowtimes(ShowtimeStatus status) {
+        Long bookingId = createPendingForCancellation();
+        var showtime = jpaShowtimeRepository.findById(showtimeId).orElseThrow();
+        showtime.setStatus(status);
+        jpaShowtimeRepository.saveAndFlush(showtime);
+        var date = showtime.getStartTime().toLocalDate();
+        assertEquals(1, cancellationService.cancelByRoom(roomId, date, date, "maintenance"));
+        assertEquals(BookingStatus.CANCELLED, jpaBookingRepository.findById(bookingId).orElseThrow().getStatus());
+        assertEquals(0, cancellationService.cancelByRoom(roomId, date, date, "maintenance"));
+    }
+
+    @Test
+    void bookedShowtimeBlocksDeletionUntilCancelledAndStaysReadable() {
+        Long bookingId = createPendingForCancellation();
+        assertScheduleLocked(() -> showtimeService.deleteShowtime(showtimeId));
+        assertScheduleLocked(() -> roomService.delete(roomId));
+        LocalDateTime expiresAt = jpaBookingRepository.findById(bookingId).orElseThrow().getExpiresAt();
+        assertTrue(bookingRepository.hasScheduleBlockingBookings(showtimeId, expiresAt.plusSeconds(29)));
+        assertFalse(bookingRepository.hasScheduleBlockingBookings(showtimeId, expiresAt.plusSeconds(31)));
+        assertTrue(jpaRoomRepository.findById(roomId).isPresent());
+
+        var update = showtimeService.getById(showtimeId);
+        update.setStatus(ShowtimeStatus.CANCELLED);
+        cancellationService.updateShowtime(update);
+        assertEquals(BookingStatus.CANCELLED, jpaBookingRepository.findById(bookingId).orElseThrow().getStatus());
+
+        roomService.delete(roomId);
+        assertTrue(jpaRoomRepository.findById(roomId).isEmpty());
+        assertEquals(ShowtimeStatus.CANCELLED, showtimeService.getById(showtimeId).getStatus());
+    }
+
+    @Test
+    void deletingMovieKeepsFinishedShowtimesAndPublicQueriesHideDeletedOnes() {
+        var movie = new com.uit.backend_cinema.modules.movies.infrastructure.entity.MovieJpaEntity();
+        movie.setTitle("Phim thử");
+        movie.setDuration(120);
+        movie.setAgeRating("P");
+        Long movieId = jpaMovieRepository.save(movie).getMovieId();
+        var cinema = new com.uit.backend_cinema.modules.cinema.infrastructure.entity.CinemaJpaEntity();
+        cinema.setName("Rạp thử");
+        cinema.setAddress("Địa chỉ");
+        Long cinemaId = jpaCinemaRepository.save(cinema).getCinemaId();
+        var room = jpaRoomRepository.findById(roomId).orElseThrow();
+        room.setCinemaId(cinemaId);
+        jpaRoomRepository.save(room);
+        var upcoming = jpaShowtimeRepository.findById(showtimeId).orElseThrow();
+        upcoming.setMovieId(movieId);
+        jpaShowtimeRepository.save(upcoming);
+        LocalDateTime past = LocalDateTime.now().minusDays(2);
+        ShowtimeJpaEntity finished = new ShowtimeJpaEntity();
+        finished.setRoomId(roomId);
+        finished.setMovieId(movieId);
+        finished.setFormat(MovieFormat.TYPE_2D);
+        finished.setStatus(ShowtimeStatus.AVAILABLE);
+        finished.setStartTime(past);
+        finished.setEndTime(past.plusHours(2));
+        finished.setOriginalDurationMicros(7_200_000_000L);
+        finished.setBasePrice(new BigDecimal("100000"));
+        finished.setIsDeleted(false);
+        Long finishedId = jpaShowtimeRepository.save(finished).getShowtimeId();
+        var date = upcoming.getStartTime().toLocalDate();
+        assertNotNull(showtimeService.getShowtimesByMovieId(movieId, date));
+        assertEquals(1, showtimeService.getShowtimesByCinemaId(cinemaId, date).size());
+
+        Long bookingId = createPendingForCancellation();
+        assertScheduleLocked(() -> movieService.deleteMovie(movieId));
+        assertScheduleLocked(() -> cinemaService.delete(cinemaId));
+        jpaBookingRepository.deleteById(bookingId);
+
+        showtimeService.deleteShowtime(showtimeId);
+        assertNull(showtimeService.getShowtimesByMovieId(movieId, date));
+        assertTrue(showtimeService.getShowtimesByCinemaId(cinemaId, date).isEmpty());
+        assertEquals(movieId, showtimeService.getByIdIncludingDeleted(showtimeId).getMovieId());
+
+        movieService.deleteMovie(movieId);
+        cinemaService.delete(cinemaId);
+        assertTrue(jpaMovieRepository.findById(movieId).isEmpty());
+        assertEquals("Phim thử", movieService.getByIdIncludingDeleted(movieId).getTitle());
+        assertTrue(jpaShowtimeRepository.findById(finishedId).isPresent());
+    }
+
+    private void assertScheduleLocked(org.junit.jupiter.api.function.Executable action) {
+        assertEquals(com.uit.backend_cinema.common.exception.ErrorCode.SHOWTIME_SCHEDULE_LOCKED,
+                assertThrows(com.uit.backend_cinema.common.exception.BusinessException.class, action).getCode());
     }
 
     @Test

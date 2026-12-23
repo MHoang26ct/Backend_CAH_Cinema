@@ -1,5 +1,6 @@
 package com.uit.backend_cinema.modules.cinema.domain.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -62,7 +63,12 @@ public class CinemaService {
         List<Long> roomIds = roomRepository.findAllByCinemaId(cinemaId).stream()
                 .map(Room::getRoomId)
                 .toList();
-        showtimeRepository.softDeleteByRoomIds(roomIds);
+        LocalDateTime now = LocalDateTime.now();
+        if (showtimeRepository.lockUnfinishedByRoomIdsAndCheckBookings(roomIds, now)) {
+            throw new BusinessException("Không thể xóa rạp vì còn suất chiếu đã bán vé. Hãy hủy suất chiếu trước.",
+                    ErrorCode.SHOWTIME_SCHEDULE_LOCKED);
+        }
+        showtimeRepository.softDeleteUnfinishedByRoomIds(roomIds, now);
         seatRepository.softDeleteByRoomIds(roomIds);
         roomRepository.softDeleteByCinemaId(cinemaId);
         existing.setDeleted(true);

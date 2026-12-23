@@ -46,6 +46,12 @@ public class ShowtimeService {
                         "Không tìm thấy suất chiếu", ErrorCode.RESOURCE_NOT_FOUND));
     }
 
+    /** Dùng cho thông báo hủy suất: suất có thể đã bị xóa trước khi email được gửi. */
+    public Showtime getByIdIncludingDeleted(Long showtimeId) {
+        return showtimeRepository.findByIdIncludingDeleted(showtimeId)
+                .orElseThrow(() -> new BusinessException("Không tìm thấy suất chiếu", ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
     @Transactional
     public Showtime getByIdForUpdate(Long id) {
         return showtimeRepository.findByIdForUpdate(id)
@@ -121,6 +127,14 @@ public class ShowtimeService {
         validateShowtimePayload(newShowtime);
         validateRequiredFields(newShowtime, false);
         Showtime existingShowtime = getByIdForUpdate(newShowtime.getShowtimeId());
+        if (existingShowtime.getStatus() == ShowtimeStatus.CANCELLED
+                && newShowtime.getStatus() != ShowtimeStatus.CANCELLED) {
+            throw new BusinessException("Suất chiếu đã hủy không thể mở lại", ErrorCode.SHOWTIME_SCHEDULE_LOCKED);
+        }
+        if (newShowtime.getStatus() == ShowtimeStatus.CANCELLED) {
+            cancelShowtime(existingShowtime);
+            return;
+        }
         boolean scheduleChanged = !Objects.equals(existingShowtime.getStartTime(), newShowtime.getStartTime())
                 || !Objects.equals(existingShowtime.getMovieId(), newShowtime.getMovieId())
                 || !Objects.equals(existingShowtime.getRoomId(), newShowtime.getRoomId());
@@ -144,9 +158,30 @@ public class ShowtimeService {
         }
     }
 
+    /** Hủy chỉ đổi trạng thái, giữ nguyên lịch đã bán để email và lịch sử đặt vé vẫn đúng. */
+    private void cancelShowtime(Showtime existingShowtime) {
+        if (existingShowtime.getStatus() == ShowtimeStatus.CANCELLED) {
+            return;
+        }
+        if (!existingShowtime.getEndTime().isAfter(LocalDateTime.now(clock))) {
+            throw new BusinessException("Không thể hủy suất chiếu đã kết thúc", ErrorCode.SHOWTIME_SCHEDULE_LOCKED);
+        }
+        existingShowtime.setStatus(ShowtimeStatus.CANCELLED);
+        showtimeRepository.save(existingShowtime);
+    }
+
     @Transactional
     public void deleteShowtime(Long showtimeId) {
         Showtime existingShowtime = getByIdForUpdate(showtimeId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (bookingRepository.hasScheduleBlockingBookings(showtimeId, now)) {
+            boolean cancellable = existingShowtime.getStatus() != ShowtimeStatus.CANCELLED
+                    && existingShowtime.getEndTime().isAfter(now);
+            throw new BusinessException(cancellable
+                    ? "Không thể xóa suất chiếu đã bán vé hoặc đang có khách thanh toán. Hãy hủy suất chiếu trước."
+                    : "Không thể xóa suất chiếu đã bán vé vì cần giữ lịch sử đặt vé.",
+                    ErrorCode.SHOWTIME_SCHEDULE_LOCKED);
+        }
         existingShowtime.setIsDeleted(true);
         showtimeRepository.save(existingShowtime);
     }
@@ -159,7 +194,7 @@ public class ShowtimeService {
     }
 
     /**
-     * Batch cancel toàn bộ showtime AVAILABLE của phòng trong khoảng ngày chỉ định.
+     * Batch cancel toàn bộ showtime chưa kết thúc, chưa hủy (kể cả SOLD_OUT, HIDDEN) của phòng trong khoảng ngày chỉ định.
      * Trả về danh sách showtime đã chuyển sang CANCELLED để caller xử lý refund.
      */
     @Transactional
@@ -171,7 +206,9 @@ public class ShowtimeService {
         LocalDateTime toDateTime = to.plusDays(1).atStartOfDay();
 
         List<Showtime> activeShowtimes = showtimeRepository
-                .findActiveByRoomIdBetweenDates(roomId, fromDateTime, toDateTime);
+                .findActiveByRoomIdBetweenDates(roomId, fromDateTime, toDateTime).stream()
+                .filter(showtime -> showtime.getEndTime().isAfter(LocalDateTime.now(clock)))
+                .toList();
 
         for (Showtime showtime : activeShowtimes) {
             showtime.setStatus(ShowtimeStatus.CANCELLED);

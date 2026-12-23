@@ -38,6 +38,7 @@ public interface ShowtimeApiMapper {
     @Mapping(target = "roomName", ignore = true)
     @Mapping(target = "cinemaId", ignore = true)
     @Mapping(target = "cinemaName", ignore = true)
+    @Mapping(source = "format.value", target = "format")
     @Mapping(source = "status", target = "status", defaultExpression = "java(source.getStatus() != null ? source.getStatus().name() : null)")
     ShowtimeDetailDTO toShowtimeDetailDTO(Showtime source);
 }

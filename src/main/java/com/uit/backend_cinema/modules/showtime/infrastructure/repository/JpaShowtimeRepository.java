@@ -15,6 +15,10 @@ import com.uit.backend_cinema.modules.showtime.infrastructure.entity.ShowtimeJpa
 
 public interface JpaShowtimeRepository extends JpaRepository<ShowtimeJpaEntity, Long> {
 
+    /** Native query để bỏ qua SQLRestriction trên is_deleted. */
+    @Query(value = "select * from showtimes where showtime_id = :id", nativeQuery = true)
+    Optional<ShowtimeJpaEntity> findByIdIncludingDeleted(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from ShowtimeJpaEntity s where s.showtimeId = :id")
     Optional<ShowtimeJpaEntity> findByIdForUpdate(@Param("id") Long id);
@@ -31,27 +35,54 @@ public interface JpaShowtimeRepository extends JpaRepository<ShowtimeJpaEntity, 
                                                    @Param("endOfDay") LocalDateTime endOfDay);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update ShowtimeJpaEntity s set s.isDeleted = true where s.roomId = :roomId and s.isDeleted = false")
-    void softDeleteByRoomId(@Param("roomId") Long roomId);
+    @Query("""
+        update ShowtimeJpaEntity s set s.isDeleted = true
+        where s.roomId in :roomIds and s.endTime > :now and s.status <> 'CANCELLED' and s.isDeleted = false
+    """)
+    void softDeleteUnfinishedByRoomIds(@Param("roomIds") List<Long> roomIds, @Param("now") LocalDateTime now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update ShowtimeJpaEntity s set s.isDeleted = true where s.roomId in :roomIds and s.isDeleted = false")
-    void softDeleteByRoomIds(@Param("roomIds") List<Long> roomIds);
+    @Query("""
+        update ShowtimeJpaEntity s set s.isDeleted = true
+        where s.movieId = :movieId and s.endTime > :now and s.status <> 'CANCELLED' and s.isDeleted = false
+    """)
+    void softDeleteUnfinishedByMovieId(@Param("movieId") Long movieId, @Param("now") LocalDateTime now);
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update ShowtimeJpaEntity s set s.isDeleted = true where s.movieId = :movieId and s.isDeleted = false")
-    void softDeleteByMovieId(@Param("movieId") Long movieId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select s from ShowtimeJpaEntity s
+        where s.roomId in :roomIds and s.endTime > :now and s.status <> 'CANCELLED' and s.isDeleted = false
+        order by s.showtimeId
+    """)
+    List<ShowtimeJpaEntity> lockUnfinishedByRoomIds(@Param("roomIds") List<Long> roomIds, @Param("now") LocalDateTime now);
 
-    /** Lock before selecting bookings so concurrent checkout cannot enter a cancelled showtime. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select s from ShowtimeJpaEntity s
+        where s.movieId = :movieId and s.endTime > :now and s.status <> 'CANCELLED' and s.isDeleted = false
+        order by s.showtimeId
+    """)
+    List<ShowtimeJpaEntity> lockUnfinishedByMovieId(@Param("movieId") Long movieId, @Param("now") LocalDateTime now);
+
+    /** Cùng điều kiện với JpaBookingRepository.hasScheduleBlockingBookings, cho nhiều suất. */
+    @Query(value = """
+        select exists(select 1 from bookings
+          where showtime_id in (:showtimeIds) and is_deleted = false
+            and (status in ('PAID', 'CHECKED_IN')
+              or (status = 'PENDING' and coalesce(reconciliation_deadline, expires_at) > :now)))
+    """, nativeQuery = true)
+    boolean hasBlockingBookings(@Param("showtimeIds") List<Long> showtimeIds, @Param("now") LocalDateTime now);
+
+    /** Lock before selecting bookings so concurrent checkout cannot enter a cancelled showtime. Same lock order as the delete queries. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT s FROM ShowtimeJpaEntity s
         WHERE s.roomId = :roomId
           AND s.startTime >= :from
           AND s.startTime < :to
-          AND s.status = 'AVAILABLE'
+          AND s.status <> 'CANCELLED'
           AND s.isDeleted = false
-        ORDER BY s.startTime ASC
+        ORDER BY s.showtimeId
     """)
     List<ShowtimeJpaEntity> findActiveByRoomIdBetweenDates(
             @Param("roomId") Long roomId,
