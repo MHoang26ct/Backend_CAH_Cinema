@@ -17,6 +17,7 @@ public interface SeatApiMapper {
     @Mapping(target = "col", source = "seatCol")
     @Mapping(target = "rowLabel", expression = "java(SeatLabelUtil.toRowLabel(seat.getSeatRow()))")
     @Mapping(target = "colLabel", expression = "java(SeatLabelUtil.toColLabel(seat.getSeatCol()))")
+    @Mapping(target = "price", ignore = true)
     SeatDTO toDto(Seat seat);
 
     SeatTypeDTO toDto(SeatType seatType);

@@ -24,4 +24,11 @@ public class Seat {
 
     // AVAILABLE, LOCKED, SOLD để FE phân biệt trạng thái giữ tạm và đã bán
     private String occupancyStatus;
+
+    // Giá gốc của ghế ở một suất, chưa gồm giảm giá hạng/voucher/bán muộn
+    public BigDecimal calculatePrice(BigDecimal basePrice, BigDecimal showtimeMultiplier) {
+        return seatType.getPriceMultiplier()
+                .multiply(basePrice)
+                .multiply(showtimeMultiplier);
+    }
 }

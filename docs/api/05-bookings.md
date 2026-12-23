@@ -46,6 +46,8 @@ Request body (`StaffCreateBookingRequestDTO`):
 | --- | --- | --- |
 | `GET` | `/api/v1/public/seats` | `showtimeId` bắt buộc |
 
+Mỗi ghế trả kèm `price`: giá của ghế ở suất đó, bằng hệ số loại ghế × `basePrice` × hệ số suất (định dạng phim và ngày/khung giờ). `price` chưa gồm giảm giá hạng, voucher và giảm giá bán muộn; với khách không có giảm giá hạng, tổng `price` của các ghế được chọn bằng `seatSubtotal` của booking (`seatSubtotal` đã trừ giảm giá hạng). Client hiển thị giá này, không tự tính lại. `GET /api/v1/admin/seats/rooms/{roomId}` không gắn với suất chiếu nên `price` là `null`.
+
 ## User đã đăng nhập
 
 > Các API dưới đây yêu cầu JWT hợp lệ; không phải public.

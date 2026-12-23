@@ -55,7 +55,7 @@ public class TicketService {
             PendingTicketItem item = new PendingTicketItem();
             item.setBookingId(bookingId);
             item.setSeatId(seat.getSeatId());
-            item.setUnitPrice(seatPrice(seat, showtime, showtimeMultiplier));
+            item.setUnitPrice(seat.calculatePrice(showtime.getBasePrice(), showtimeMultiplier));
             item.setIsDeleted(false);
             return item;
         }).toList();
@@ -209,12 +209,6 @@ public class TicketService {
         return ticketRepository.findAllByBookingId(bookingId)
                 .stream()
                 .anyMatch(t -> Boolean.TRUE.equals(t.getIsCheckedIn()));
-    }
-
-    private BigDecimal seatPrice(Seat seat, Showtime showtime, BigDecimal showtimeMultiplier) {
-        return seat.getSeatType().getPriceMultiplier()
-                .multiply(showtime.getBasePrice())
-                .multiply(showtimeMultiplier);
     }
 
     private boolean validateTickets(List<Ticket> tickets) {

@@ -626,9 +626,7 @@ public class BookingService {
     private BigDecimal calculateSeatSubtotal(List<Seat> selectedSeats, Showtime showtime,
             BigDecimal showtimeMultiplier) {
         return selectedSeats.stream()
-                .map(seat -> seat.getSeatType().getPriceMultiplier()
-                        .multiply(showtime.getBasePrice())
-                        .multiply(showtimeMultiplier))
+                .map(seat -> seat.calculatePrice(showtime.getBasePrice(), showtimeMultiplier))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 

@@ -9,6 +9,8 @@ Tất cả endpoint trong tài liệu này yêu cầu `ROLE_ADMIN`, trừ `GET /
 | `GET` | `/api/v1/admin/price-config/all` | — |
 | `POST` | `/api/v1/admin/price-config/update` | `configId`, `multiplier` bắt buộc; `dayType`, `timeSlot`, `movieFormat` tùy chọn |
 
+Cập nhật chỉ thay `multiplier`; `dayType`, `timeSlot`, `movieFormat` đang lưu được giữ nguyên dù request có gửi hay không. Ngoại lệ: cấu hình đang trống cả ba trường thì nhận giá trị từ request để khôi phục.
+
 `multiplier` phải dương, tối đa 3 chữ số phần nguyên và 2 chữ số phần thập phân. Response cấu hình giá gồm `configId`, `dayType`, `timeSlot`, `movieFormat`, `multiplier`.
 
 ## Ngày lễ
