@@ -21,4 +21,9 @@ public class Voucher {
     private LocalDateTime expiredAt;
     private Boolean isActive = true;
     private Boolean isDeleted = false;
+
+    /** Không đặt đơn tối thiểu (kể cả dòng cũ lưu NULL) nghĩa là 0đ. */
+    public BigDecimal getMinOrderValue() {
+        return minOrderValue == null ? BigDecimal.ZERO : minOrderValue;
+    }
 }

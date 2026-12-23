@@ -29,7 +29,6 @@ public class UpdateVoucherRequestDTO {
     @DecimalMin(value = "0.0", message = "Giá trị giảm giá tối đa không được bé hơn 0")
     private BigDecimal maxDiscount;
 
-    @NotNull(message = "Giá trị đơn hàng tối thiểu không được trống")
     @DecimalMin(value = "0.0", message = "Giá trị đơn hàng tối thiểu không được bé hơn 0")
     private BigDecimal minOrderValue;
 
