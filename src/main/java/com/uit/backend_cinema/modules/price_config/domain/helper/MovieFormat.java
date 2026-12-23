@@ -19,10 +19,11 @@ public enum MovieFormat {
         return value;
     }
 
+    /** Nhận cả giá trị hiển thị ("2D") lẫn tên enum ("TYPE_2D") mà client cũ đang gửi. */
     @JsonCreator
     public static MovieFormat fromValue(String text) {
         for (MovieFormat format : MovieFormat.values()) {
-            if (format.value.equalsIgnoreCase(text)) {
+            if (format.value.equalsIgnoreCase(text) || format.name().equalsIgnoreCase(text)) {
                 return format;
             }
         }

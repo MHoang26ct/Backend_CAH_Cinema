@@ -2,6 +2,7 @@ package com.uit.backend_cinema.modules.movies.infrastructure.repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -14,6 +15,10 @@ import com.uit.backend_cinema.modules.movies.infrastructure.entity.MovieJpaEntit
 
 @Repository
 public interface JpaMovieRepository extends JpaRepository<MovieJpaEntity, Long> {
+
+    /** Native query để bỏ qua SQLRestriction trên is_deleted. */
+    @Query(value = "SELECT * FROM movies WHERE movie_id = :id", nativeQuery = true)
+    Optional<MovieJpaEntity> findByIdIncludingDeleted(@Param("id") Long id);
     
     @Query(value = """
         SELECT DISTINCT m.* FROM movies m

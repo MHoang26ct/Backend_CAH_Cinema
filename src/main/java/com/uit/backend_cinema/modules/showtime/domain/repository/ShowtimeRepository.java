@@ -11,16 +11,26 @@ import com.uit.backend_cinema.modules.showtime.domain.entity.Showtime;
 
 public interface ShowtimeRepository {
     Optional<Showtime> findById(Long showtimeId);
+    Optional<Showtime> findByIdIncludingDeleted(Long showtimeId);
     Optional<Showtime> findByIdForUpdate(Long showtimeId);
     MovieShowtimes findShowtimesByMovieId(Long movieId, LocalDate date);
     void save(Showtime showtime);
-    void softDeleteByRoomId(Long roomId);
-    void softDeleteByRoomIds(List<Long> roomIds);
-    void softDeleteByMovieId(Long movieId);
+
+    /** Xóa mềm suất chưa kết thúc; giữ suất đã qua và suất đã hủy để booking cũ còn tra được suất. */
+    void softDeleteUnfinishedByRoomIds(List<Long> roomIds, LocalDateTime now);
+    void softDeleteUnfinishedByMovieId(Long movieId, LocalDateTime now);
+
+    /**
+     * Khóa các suất chưa kết thúc, chưa hủy rồi cho biết có suất nào còn vé đã bán hoặc booking đang giữ chỗ.
+     * Tạo booking cũng khóa dòng suất, nên không có booking mới chen vào đến khi transaction kết thúc.
+     */
+    boolean lockUnfinishedByRoomIdsAndCheckBookings(List<Long> roomIds, LocalDateTime now);
+    boolean lockUnfinishedByMovieIdAndCheckBookings(Long movieId, LocalDateTime now);
+
     List<Showtime> findAllByRoomIdAndDate(Long roomId, LocalDate date);
     List<CinemaShowtimes> findShowtimesByCinemaId(Long cinemaId, LocalDate date);
 
-    /** Tìm showtime AVAILABLE của phòng trong khoảng thời gian (dùng cho batch cancel) */
+    /** Tìm showtime chưa hủy (AVAILABLE, SOLD_OUT, HIDDEN) của phòng trong khoảng thời gian (dùng cho batch cancel) */
     List<Showtime> findActiveByRoomIdBetweenDates(Long roomId, LocalDateTime from, LocalDateTime to);
 
     /** Chuyển toàn bộ showtime chưa diễn ra (> cutoff) sang room mới (dùng cho room cloning) */

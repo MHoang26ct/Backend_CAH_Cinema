@@ -10,6 +10,8 @@
 
 Request phim hỗ trợ `title`, `description`, `duration`, `releaseDate`, `ageRating`, `posterUrl`, `trailerUrl`, `directorName`, `actorList`, `genreIdList`. `duration` nếu có phải từ 15 phút; `genreIdList` không được rỗng. Tạo/cập nhật/xóa trả `ApiResponse<MovieDetailDTO>`.
 
+Xóa phim trả `409 SHOWTIME_SCHEDULE_LOCKED` khi còn suất chưa kết thúc và chưa hủy có vé đã bán hoặc booking đang chờ thanh toán; hãy hủy suất trước. Khi xóa được, chỉ suất chưa kết thúc và chưa hủy bị xóa theo.
+
 ## Public
 
 | Method | Endpoint | Query |

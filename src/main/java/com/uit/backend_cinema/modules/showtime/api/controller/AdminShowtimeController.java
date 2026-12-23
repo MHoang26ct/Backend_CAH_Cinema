@@ -48,7 +48,7 @@ public class AdminShowtimeController {
 
     @PutMapping
     public ResponseEntity<?> updateShowtime(@Valid @RequestBody UpdateShowtimeDTO updateShowtimeDTO) {
-        showtimeService.updateShowtime(mapper.toDomain(updateShowtimeDTO));
+        cancellationService.updateShowtime(mapper.toDomain(updateShowtimeDTO));
         return ResponseEntity.ok(ApiResponse.success("Cập nhật suất chiếu thành công"));
     }
 
@@ -76,7 +76,7 @@ public class AdminShowtimeController {
 
     /**
      * POST /api/v1/admin/showtime/cancel-by-room
-     * Batch cancel toàn bộ showtime AVAILABLE của phòng trong khoảng ngày.
+     * Batch cancel toàn bộ showtime chưa kết thúc, chưa hủy (kể cả SOLD_OUT, HIDDEN) của phòng trong khoảng ngày.
      * Hủy booking PAID/PENDING, tạo nghĩa vụ hoàn tiền cho payment đã thu và gửi email thông báo.
      */
     @PostMapping("/cancel-by-room")

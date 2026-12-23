@@ -24,6 +24,8 @@
 
 `cinemaId` và `roomId` tương ứng được lấy từ path, không cần đưa vào request body.
 
+Xóa rạp hoặc phòng trả `409 SHOWTIME_SCHEDULE_LOCKED` khi còn suất chưa kết thúc và chưa hủy có vé đã bán hoặc booking đang chờ thanh toán; hãy hủy suất trước. Khi xóa được, chỉ suất chưa kết thúc và chưa hủy bị xóa theo.
+
 ## Public
 
 | Method | Endpoint | Mô tả |

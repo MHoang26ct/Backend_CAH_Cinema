@@ -69,12 +69,12 @@ class ShowtimeCancelledOutboxHandlerTest {
 
         Showtime showtime = new Showtime();
         showtime.setMovieId(4L);
-        when(showtimeService.getById(3L)).thenReturn(showtime);
+        when(showtimeService.getByIdIncludingDeleted(3L)).thenReturn(showtime);
 
         Movie movie = new Movie();
         movie.setMovieId(4L);
         movie.setTitle("Phim Test");
-        when(movieService.getById(4L)).thenReturn(movie);
+        when(movieService.getByIdIncludingDeleted(4L)).thenReturn(movie);
 
         // Execute
         handler.handle(event);

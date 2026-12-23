@@ -11,6 +11,7 @@ import com.uit.backend_cinema.modules.movies.domain.entity.Movie;
 
 public interface MovieRepository {
     Optional<Movie> findById(Long movieId);
+    Optional<Movie> findByIdIncludingDeleted(Long movieId);
     boolean isDuplicate(String title, LocalDate releaseDate);
     Page<Movie> search(String title, Long genreId, String ageRating, Pageable pageable);
     Movie save(Movie movie);

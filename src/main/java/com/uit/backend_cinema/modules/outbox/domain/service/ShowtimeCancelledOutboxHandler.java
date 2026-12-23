@@ -66,8 +66,8 @@ public class ShowtimeCancelledOutboxHandler {
         User user = userRepository.findById(payload.getUserId())
                 .orElseThrow(() -> new BusinessException("User không tồn tại", ErrorCode.RESOURCE_NOT_FOUND));
 
-        Showtime showtime = showtimeService.getById(payload.getShowtimeId());
-        Movie movie = movieService.getById(showtime.getMovieId());
+        Showtime showtime = showtimeService.getByIdIncludingDeleted(payload.getShowtimeId());
+        Movie movie = movieService.getByIdIncludingDeleted(showtime.getMovieId());
 
         String recipientEmail = (booking.getContactEmail() != null && !booking.getContactEmail().isBlank())
                 ? booking.getContactEmail()

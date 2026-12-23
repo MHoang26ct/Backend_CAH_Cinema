@@ -45,6 +45,12 @@ public class MovieRepositoryImpl implements MovieRepository{
     }
 
     @Override
+    public Optional<Movie> findByIdIncludingDeleted(Long movieId) {
+        return jpaMovieRepository.findByIdIncludingDeleted(movieId)
+                .map(mapper::toDomain);
+    }
+
+    @Override
     public Page<Movie> search(String title, Long genreId, String ageRating, Pageable pageable) {
         return jpaMovieRepository.searchMovies(title, genreId, ageRating, pageable)
                 .map(mapper::toDomain);

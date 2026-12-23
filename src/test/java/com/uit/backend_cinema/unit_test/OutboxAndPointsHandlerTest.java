@@ -250,8 +250,8 @@ class OutboxAndPointsHandlerTest {
 
         when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
         when(userRepository.findById(walkInUserId)).thenReturn(Optional.of(walkInUser));
-        when(showtimeService.getById(801L)).thenReturn(showtime);
-        when(movieService.getById(901L)).thenReturn(movie);
+        when(showtimeService.getByIdIncludingDeleted(801L)).thenReturn(showtime);
+        when(movieService.getByIdIncludingDeleted(901L)).thenReturn(movie);
 
         OutboxEvent event = new OutboxEvent();
         event.setOutboxEventId(301L);

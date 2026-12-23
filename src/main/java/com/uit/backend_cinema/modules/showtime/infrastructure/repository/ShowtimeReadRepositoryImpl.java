@@ -38,6 +38,7 @@ public class ShowtimeReadRepositoryImpl implements ShowtimeReadRepository {
               AND s.start_time >= :startOfDay
               AND s.start_time < :endOfDay
               AND s.status = 'AVAILABLE'
+              AND s.is_deleted = false
               AND r.is_deleted = false
               AND c.is_deleted = false
               AND m.is_deleted = false
@@ -62,12 +63,15 @@ public class ShowtimeReadRepositoryImpl implements ShowtimeReadRepository {
                    m.movie_id as movieId, m.title as title, m.poster_url as posterUrl, m.age_rating as ageRating
             FROM showtimes s
             JOIN rooms r ON s.room_id = r.room_id
+            JOIN cinemas c ON r.cinema_id = c.cinema_id
             JOIN movies m ON s.movie_id = m.movie_id
             WHERE r.cinema_id = :cinemaId
               AND s.start_time >= :startOfDay
               AND s.start_time < :endOfDay
               AND s.status = 'AVAILABLE'
+              AND s.is_deleted = false
               AND r.is_deleted = false
+              AND c.is_deleted = false
               AND m.is_deleted = false
             ORDER BY m.movie_id, s.start_time
         """;

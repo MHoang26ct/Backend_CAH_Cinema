@@ -13,6 +13,7 @@ import com.uit.backend_cinema.modules.showtime.domain.entity.CinemaShowtimes;
 import com.uit.backend_cinema.modules.showtime.domain.entity.MovieShowtimes;
 import com.uit.backend_cinema.modules.showtime.domain.entity.Showtime;
 import com.uit.backend_cinema.modules.showtime.domain.repository.ShowtimeRepository;
+import com.uit.backend_cinema.modules.showtime.infrastructure.entity.ShowtimeJpaEntity;
 import com.uit.backend_cinema.modules.showtime.infrastructure.mapper.ShowtimeInfraMapper;
 import com.uit.backend_cinema.modules.showtime.infrastructure.repository.JpaShowtimeRepository;
 import com.uit.backend_cinema.modules.showtime.infrastructure.repository.ShowtimeReadRepository;
@@ -43,6 +44,11 @@ public class ShowtimeRepositoryImpl implements ShowtimeRepository {
     }
 
     @Override
+    public Optional<Showtime> findByIdIncludingDeleted(Long showtimeId) {
+        return jpaShowtimeRepository.findByIdIncludingDeleted(showtimeId).map(mapper::toDomain);
+    }
+
+    @Override
     public Optional<Showtime> findByIdForUpdate(Long showtimeId) {
         return jpaShowtimeRepository.findByIdForUpdate(showtimeId).map(mapper::toDomain);
     }
@@ -53,21 +59,34 @@ public class ShowtimeRepositoryImpl implements ShowtimeRepository {
     }
 
     @Override
-    public void softDeleteByRoomId(Long roomId) {
-        jpaShowtimeRepository.softDeleteByRoomId(roomId);
-    }
-
-    @Override
-    public void softDeleteByRoomIds(List<Long> roomIds) {
+    public void softDeleteUnfinishedByRoomIds(List<Long> roomIds, LocalDateTime now) {
         if (roomIds == null || roomIds.isEmpty()) {
             return;
         }
-        jpaShowtimeRepository.softDeleteByRoomIds(roomIds);
+        jpaShowtimeRepository.softDeleteUnfinishedByRoomIds(roomIds, now);
     }
 
     @Override
-    public void softDeleteByMovieId(Long movieId) {
-        jpaShowtimeRepository.softDeleteByMovieId(movieId);
+    public void softDeleteUnfinishedByMovieId(Long movieId, LocalDateTime now) {
+        jpaShowtimeRepository.softDeleteUnfinishedByMovieId(movieId, now);
+    }
+
+    @Override
+    public boolean lockUnfinishedByRoomIdsAndCheckBookings(List<Long> roomIds, LocalDateTime now) {
+        if (roomIds == null || roomIds.isEmpty()) {
+            return false;
+        }
+        return hasBlockingBookings(jpaShowtimeRepository.lockUnfinishedByRoomIds(roomIds, now), now);
+    }
+
+    @Override
+    public boolean lockUnfinishedByMovieIdAndCheckBookings(Long movieId, LocalDateTime now) {
+        return hasBlockingBookings(jpaShowtimeRepository.lockUnfinishedByMovieId(movieId, now), now);
+    }
+
+    private boolean hasBlockingBookings(List<ShowtimeJpaEntity> lockedShowtimes, LocalDateTime now) {
+        List<Long> showtimeIds = lockedShowtimes.stream().map(ShowtimeJpaEntity::getShowtimeId).toList();
+        return !showtimeIds.isEmpty() && jpaShowtimeRepository.hasBlockingBookings(showtimeIds, now);
     }
 
     @Override

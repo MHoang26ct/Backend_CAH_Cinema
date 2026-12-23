@@ -18,11 +18,12 @@ import com.uit.backend_cinema.modules.booking.infrastructure.entity.BookingJpaEn
 
 public interface JpaBookingRepository extends JpaRepository<BookingJpaEntity, Long> {
 
+    /** Thanh toán về trong reconciliation_deadline vẫn được nhận, nên booking chờ thanh toán chặn đến hết mốc đó. */
     @Query(value = """
             select exists(select 1 from bookings
               where showtime_id = :showtimeId and is_deleted = false
                 and (status in ('PAID', 'CHECKED_IN')
-                  or (status = 'PENDING' and expires_at > :now)))
+                  or (status = 'PENDING' and coalesce(reconciliation_deadline, expires_at) > :now)))
             """, nativeQuery = true)
     boolean hasScheduleBlockingBookings(@Param("showtimeId") Long showtimeId, @Param("now") LocalDateTime now);
 

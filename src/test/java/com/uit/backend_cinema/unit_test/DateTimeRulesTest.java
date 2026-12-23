@@ -6,6 +6,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.uit.backend_cinema.common.exception.*;
@@ -106,6 +107,81 @@ class DateTimeRulesTest {
         original.setStartTime(NOW.minusMinutes(1));
         assertThrows(BusinessException.class, () -> service.updateShowtime(show(NOW.plusDays(2), 120)));
         verify(repo, never()).save(any());
+    }
+
+    @Test void cancellingIgnoresScheduleConflicts() {
+        Showtime original = show(NOW.plusDays(1), 120);
+        when(repo.findByIdForUpdate(3L)).thenReturn(Optional.of(original));
+        Showtime overlapping = show(original.getStartTime(), 120);
+        overlapping.setShowtimeId(4L);
+        when(repo.findAllByRoomIdAndDate(1L, original.getStartTime().toLocalDate())).thenReturn(List.of(overlapping));
+        assertThrows(BusinessException.class, () -> service.updateShowtime(show(original.getStartTime(), 120)));
+        service.updateShowtime(cancelRequest(original.getStartTime()));
+        assertEquals(ShowtimeStatus.CANCELLED, original.getStatus());
+        verify(repo).save(original);
+    }
+
+    private static Showtime cancelRequest(LocalDateTime start) {
+        Showtime cancel = show(start, 120);
+        cancel.setStatus(ShowtimeStatus.CANCELLED);
+        return cancel;
+    }
+
+    @Test void cancellingKeepsOriginalSchedule() {
+        LocalDateTime start = NOW.plusDays(1);
+        Showtime original = show(start, 120);
+        when(repo.findByIdForUpdate(3L)).thenReturn(Optional.of(original));
+        service.updateShowtime(cancelRequest(NOW.plusDays(90)));
+        service.updateShowtime(cancelRequest(NOW.plusDays(90)));
+        assertEquals(start, original.getStartTime());
+        verify(repo, times(1)).save(original);
+    }
+
+    @ParameterizedTest @CsvSource({"-119,true", "-120,false"})
+    void onlyUnfinishedShowtimesCanBeCancelled(int startedMinutes, boolean allowed) {
+        Showtime running = show(NOW.plusMinutes(startedMinutes), 120);
+        when(repo.findByIdForUpdate(3L)).thenReturn(Optional.of(running));
+        when(repo.findActiveByRoomIdBetweenDates(anyLong(), any(), any())).thenReturn(List.of(running));
+        assertEquals(allowed ? 1 : 0,
+                service.cancelShowtimesByRoomBetweenDates(1L, NOW.toLocalDate(), NOW.toLocalDate()).size());
+        running.setStatus(ShowtimeStatus.AVAILABLE);
+        Showtime cancel = cancelRequest(running.getStartTime());
+        if (allowed) assertDoesNotThrow(() -> service.updateShowtime(cancel));
+        else assertEquals(ErrorCode.SHOWTIME_SCHEDULE_LOCKED,
+                assertThrows(BusinessException.class, () -> service.updateShowtime(cancel)).getCode());
+    }
+
+    @ParameterizedTest @EnumSource(value = ShowtimeStatus.class, names = "CANCELLED", mode = EnumSource.Mode.EXCLUDE)
+    void cancelledShowtimeCannotReopen(ShowtimeStatus target) {
+        Showtime original = show(NOW.plusDays(1), 120);
+        original.setStatus(ShowtimeStatus.CANCELLED);
+        when(repo.findByIdForUpdate(3L)).thenReturn(Optional.of(original));
+        Showtime reopen = show(original.getStartTime(), 120);
+        reopen.setStatus(target);
+        assertEquals(ErrorCode.SHOWTIME_SCHEDULE_LOCKED,
+                assertThrows(BusinessException.class, () -> service.updateShowtime(reopen)).getCode());
+        verify(repo, never()).save(any());
+    }
+
+    @ParameterizedTest @CsvSource({"24,AVAILABLE,true", "-24,AVAILABLE,false", "24,CANCELLED,false"})
+    void bookedShowtimeCannotBeDeleted(int hours, ShowtimeStatus status, boolean suggestsCancel) {
+        Showtime booked = show(NOW.plusHours(hours), 120);
+        booked.setStatus(status);
+        when(repo.findByIdForUpdate(3L)).thenReturn(Optional.of(booked));
+        when(bookings.hasScheduleBlockingBookings(3L, NOW)).thenReturn(true);
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.deleteShowtime(3L));
+        assertEquals(ErrorCode.SHOWTIME_SCHEDULE_LOCKED, ex.getCode());
+        assertEquals(suggestsCancel, ex.getMessage().contains("Hãy hủy suất chiếu trước"));
+        assertFalse(booked.getIsDeleted());
+        verify(repo, never()).save(any());
+    }
+
+    @Test void showtimeWithoutBookingsCanBeDeleted() {
+        Showtime empty = show(NOW.plusDays(1), 120);
+        when(repo.findByIdForUpdate(3L)).thenReturn(Optional.of(empty));
+        service.deleteShowtime(3L);
+        assertTrue(empty.getIsDeleted());
+        verify(repo).save(empty);
     }
 
     @Test void holdsRejectClosedShowtime() {
