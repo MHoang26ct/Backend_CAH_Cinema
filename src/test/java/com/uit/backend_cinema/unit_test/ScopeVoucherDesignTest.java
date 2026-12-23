@@ -97,6 +97,18 @@ class ScopeVoucherDesignTest {
     }
 
     @Test
+    void ut08VoucherWithoutMinimumAppliesToAnySubtotal() {
+        Voucher voucher = validVoucher();
+        voucher.setMinOrderValue(null);
+        when(vouchers.findById(22L)).thenReturn(Optional.of(voucher));
+        when(vouchers.consumeVoucherAtomically(22L, now)).thenReturn(1);
+
+        assertEquals(new BigDecimal("30000"), service.applyVoucherForBooking(22L, new BigDecimal("30001")));
+
+        verify(vouchers).consumeVoucherAtomically(22L, now);
+    }
+
+    @Test
     void ut09NullVoucherReleaseIsRepeatableNoOp() {
         service.releaseVoucherForExpiredBooking(null);
         service.releaseVoucherForExpiredBooking(null);
