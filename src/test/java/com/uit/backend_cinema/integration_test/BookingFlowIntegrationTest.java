@@ -77,6 +77,9 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
     private com.uit.backend_cinema.modules.cinema.domain.service.CinemaService cinemaService;
 
     @Autowired
+    private com.uit.backend_cinema.modules.seat.domain.service.SeatMapService seatMapService;
+
+    @Autowired
     private com.uit.backend_cinema.modules.movies.infrastructure.repository.JpaMovieRepository jpaMovieRepository;
 
     @Autowired
@@ -387,6 +390,35 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
         assertTrue(jpaMovieRepository.findById(movieId).isEmpty());
         assertEquals("Phim thử", movieService.getByIdIncludingDeleted(movieId).getTitle());
         assertTrue(jpaShowtimeRepository.findById(finishedId).isPresent());
+    }
+
+    @Test
+    void replacedRoomIsHiddenFromRoomListButKeepsItsSeatsAndShowtimes() {
+        var cinema = new com.uit.backend_cinema.modules.cinema.infrastructure.entity.CinemaJpaEntity();
+        cinema.setName("Rạp thử");
+        cinema.setAddress("Địa chỉ");
+        Long cinemaId = jpaCinemaRepository.save(cinema).getCinemaId();
+        var room = jpaRoomRepository.findById(roomId).orElseThrow();
+        room.setCinemaId(cinemaId);
+        jpaRoomRepository.save(room);
+        var seatType = new com.uit.backend_cinema.modules.seat.domain.entity.SeatType();
+        seatType.setSeatTypeId(seatTypeId);
+        var newSeat = new com.uit.backend_cinema.modules.seat.domain.entity.Seat();
+        newSeat.setSeatRow(BigDecimal.ONE);
+        newSeat.setSeatCol(BigDecimal.valueOf(2));
+        newSeat.setSeatType(seatType);
+        newSeat.setStatus(SeatStatus.ACTIVE);
+        newSeat.setIsDeleted(false);
+
+        seatMapService.replaceSeatMap(roomId, List.of(newSeat));
+
+        var rooms = roomService.findAllByCinemaId(cinemaId);
+        assertEquals(1, rooms.size());
+        assertEquals("Room 1", rooms.get(0).getRoomName());
+        assertNotEquals(roomId, rooms.get(0).getRoomId());
+        assertEquals("Room 1", roomService.findById(roomId).getRoomName());
+        assertTrue(jpaSeatRepository.findById(seatId).isPresent());
+        assertEquals(roomId, jpaShowtimeRepository.findById(showtimeId).orElseThrow().getRoomId());
     }
 
     private void assertScheduleLocked(org.junit.jupiter.api.function.Executable action) {
