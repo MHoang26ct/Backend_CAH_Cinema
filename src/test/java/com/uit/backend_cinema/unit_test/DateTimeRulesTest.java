@@ -141,7 +141,7 @@ class DateTimeRulesTest {
     void onlyUnfinishedShowtimesCanBeCancelled(int startedMinutes, boolean allowed) {
         Showtime running = show(NOW.plusMinutes(startedMinutes), 120);
         when(repo.findByIdForUpdate(3L)).thenReturn(Optional.of(running));
-        when(repo.findActiveByRoomIdBetweenDates(anyLong(), any(), any())).thenReturn(List.of(running));
+        when(repo.findActiveByRoomIdsBetweenDates(any(), any(), any())).thenReturn(List.of(running));
         assertEquals(allowed ? 1 : 0,
                 service.cancelShowtimesByRoomBetweenDates(1L, NOW.toLocalDate(), NOW.toLocalDate()).size());
         running.setStatus(ShowtimeStatus.AVAILABLE);

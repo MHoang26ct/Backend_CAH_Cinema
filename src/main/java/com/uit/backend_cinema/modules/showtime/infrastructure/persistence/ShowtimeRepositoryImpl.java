@@ -172,8 +172,8 @@ public class ShowtimeRepositoryImpl implements ShowtimeRepository {
     }
 
     @Override
-    public List<Showtime> findActiveByRoomIdBetweenDates(Long roomId, LocalDateTime from, LocalDateTime to) {
-        return jpaShowtimeRepository.findActiveByRoomIdBetweenDates(roomId, from, to).stream()
+    public List<Showtime> findActiveByRoomIdsBetweenDates(List<Long> roomIds, LocalDateTime from, LocalDateTime to) {
+        return jpaShowtimeRepository.findActiveByRoomIdsBetweenDates(roomIds, from, to).stream()
                 .map(mapper::toDomain)
                 .toList();
     }

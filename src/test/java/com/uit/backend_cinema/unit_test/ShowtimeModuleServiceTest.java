@@ -125,7 +125,7 @@ class ShowtimeModuleServiceTest {
         Showtime s2 = validShowtime();
         List<Showtime> activeShowtimes = List.of(s1, s2);
         
-        when(showtimeRepository.findActiveByRoomIdBetweenDates(eq(1L), eq(from.atStartOfDay()), eq(to.plusDays(1).atStartOfDay())))
+        when(showtimeRepository.findActiveByRoomIdsBetweenDates(eq(List.of(1L)), eq(from.atStartOfDay()), eq(to.plusDays(1).atStartOfDay())))
                 .thenReturn(activeShowtimes);
                 
         List<Showtime> cancelled = showtimeService.cancelShowtimesByRoomBetweenDates(1L, from, to);
@@ -272,6 +272,26 @@ class ShowtimeModuleServiceTest {
         showtimeService.createShowtime(showtime);
 
         verify(showtimeRepository).save(showtime);
+    }
+
+    @Test
+    @DisplayName("cancelShowtimesByRoomBetweenDates: hủy cả suất ở phòng liên kết")
+    void cancelShowtimesByRoomIncludesLinkedRooms() {
+        ShowtimeRepository showtimeRepository = mock(ShowtimeRepository.class);
+        ShowtimeService showtimeService = new ShowtimeService(showtimeRepository, mock(MovieService.class),
+                mock(BookingRepository.class), Clock.systemDefaultZone());
+        LocalDate day = LocalDate.now().plusDays(1);
+        Showtime left = linkedShowtime(0);
+        when(showtimeRepository.findLinkedRoomIds(1L)).thenReturn(List.of(9L));
+        when(showtimeRepository.findActiveByRoomIdsBetweenDates(
+                eq(List.of(9L, 1L)), eq(day.atStartOfDay()), eq(day.plusDays(1).atStartOfDay())))
+                .thenReturn(List.of(left));
+
+        List<Showtime> cancelled = showtimeService.cancelShowtimesByRoomBetweenDates(1L, day, day);
+
+        assertEquals(List.of(left), cancelled);
+        assertEquals(ShowtimeStatus.CANCELLED, left.getStatus());
+        verify(showtimeRepository).save(left);
     }
 
     private Showtime linkedShowtime(int minutesAfterNewStart) {

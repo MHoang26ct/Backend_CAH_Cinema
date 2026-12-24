@@ -93,15 +93,15 @@ public interface JpaShowtimeRepository extends JpaRepository<ShowtimeJpaEntity, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT s FROM ShowtimeJpaEntity s
-        WHERE s.roomId = :roomId
+        WHERE s.roomId IN :roomIds
           AND s.startTime >= :from
           AND s.startTime < :to
           AND s.status <> 'CANCELLED'
           AND s.isDeleted = false
         ORDER BY s.showtimeId
     """)
-    List<ShowtimeJpaEntity> findActiveByRoomIdBetweenDates(
-            @Param("roomId") Long roomId,
+    List<ShowtimeJpaEntity> findActiveByRoomIdsBetweenDates(
+            @Param("roomIds") List<Long> roomIds,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 

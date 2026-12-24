@@ -33,8 +33,8 @@ public interface ShowtimeRepository {
     /** Các ID phòng khác của cùng một phòng thật (sinh ra do thay sơ đồ ghế), không gồm ID truyền vào. */
     List<Long> findLinkedRoomIds(Long roomId);
 
-    /** Tìm showtime chưa hủy (AVAILABLE, SOLD_OUT, HIDDEN) của phòng trong khoảng thời gian (dùng cho batch cancel) */
-    List<Showtime> findActiveByRoomIdBetweenDates(Long roomId, LocalDateTime from, LocalDateTime to);
+    /** Tìm showtime chưa hủy (AVAILABLE, SOLD_OUT, HIDDEN) của các phòng trong khoảng thời gian (dùng cho batch cancel) */
+    List<Showtime> findActiveByRoomIdsBetweenDates(List<Long> roomIds, LocalDateTime from, LocalDateTime to);
 
     /** Chuyển toàn bộ showtime chưa diễn ra (> cutoff) sang room mới (dùng cho room cloning) */
     int updateRoomIdForShowtimesAfterDate(Long oldRoomId, Long newRoomId, LocalDateTime after);

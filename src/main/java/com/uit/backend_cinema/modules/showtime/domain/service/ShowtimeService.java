@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.Clock;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -99,10 +100,14 @@ public class ShowtimeService {
     }
 
     /**
-     * Admin: Lấy toàn bộ showtime của 1 phòng trong ngày (không lọc status).
+     * Admin: Lấy toàn bộ showtime của 1 phòng trong ngày (không lọc status), gồm cả suất còn ở các ID phòng
+     * liên kết do thay sơ đồ ghế. Mỗi suất giữ nguyên roomId thật.
      */
     public List<Showtime> getShowtimesByRoomAndDate(Long roomId, LocalDate date) {
-        return showtimeRepository.findAllByRoomIdAndDate(roomId, date);
+        return physicalRoomIds(roomId).stream()
+                .flatMap(id -> showtimeRepository.findAllByRoomIdAndDate(id, date).stream())
+                .sorted(Comparator.comparing(Showtime::getStartTime).thenComparing(Showtime::getShowtimeId))
+                .toList();
     }
 
     @Transactional
@@ -206,7 +211,7 @@ public class ShowtimeService {
         LocalDateTime toDateTime = to.plusDays(1).atStartOfDay();
 
         List<Showtime> activeShowtimes = showtimeRepository
-                .findActiveByRoomIdBetweenDates(roomId, fromDateTime, toDateTime).stream()
+                .findActiveByRoomIdsBetweenDates(physicalRoomIds(roomId), fromDateTime, toDateTime).stream()
                 .filter(showtime -> showtime.getEndTime().isAfter(LocalDateTime.now(clock)))
                 .toList();
 
@@ -261,12 +266,8 @@ public class ShowtimeService {
             throw new BusinessException("Suất chiếu không được kéo dài quá 08:00 ngày hôm sau", ErrorCode.VALIDATION_FAILED);
         }
 
-        // Thay sơ đồ ghế tạo ID phòng mới cho cùng một phòng thật, nên phải xét lịch của mọi ID liên kết.
-        List<Long> roomIds = new ArrayList<>(showtimeRepository.findLinkedRoomIds(newShowtime.getRoomId()));
-        roomIds.add(newShowtime.getRoomId());
-
         List<Showtime> existingShowtimes = new ArrayList<>();
-        for (Long roomId : roomIds) {
+        for (Long roomId : physicalRoomIds(newShowtime.getRoomId())) {
             existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(roomId, startDate.minusDays(1)));
             existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(roomId, startDate));
             existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(roomId, startDate.plusDays(1)));
@@ -293,6 +294,13 @@ public class ShowtimeService {
             throw new BusinessException("Suất chiếu không được tạo trước 30 ngày", ErrorCode.VALIDATION_FAILED);
         }
         return true;
+    }
+
+    /** Thay sơ đồ ghế tạo ID phòng mới cho cùng một phòng thật, nên lịch phải xét mọi ID liên kết. */
+    private List<Long> physicalRoomIds(Long roomId) {
+        List<Long> roomIds = new ArrayList<>(showtimeRepository.findLinkedRoomIds(roomId));
+        roomIds.add(roomId);
+        return roomIds;
     }
 
     private void snapshotMovieDuration(Showtime showtime) {
