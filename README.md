@@ -206,6 +206,8 @@ Project có sẵn script và biến deploy:
 - Script: `deploy.sh`
 - Biến môi trường deploy: `deploy.env`
 
+Script build JAR, tắt app cũ, thay file rồi chỉ báo thành công khi bản mới trả lời HTTP 200. Bản cũ được giữ ở `<JAR_NAME>.previous`; nếu bản mới không khởi động được, script tự chạy lại bản cũ và thoát với mã lỗi. Migration vẫn phải chạy riêng.
+
 Bạn nên rà soát và thay thế các thông số server trước khi dùng cho production.
 
 ### 11.2. Triển khai tự động (CI/CD GitHub Actions)
