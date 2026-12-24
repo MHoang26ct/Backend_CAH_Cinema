@@ -3,6 +3,7 @@ package com.uit.backend_cinema.modules.payment.domain.repository;
 import java.util.List;
 import java.util.Optional;
 
+import com.uit.backend_cinema.modules.payment.domain.entity.OpenCashRefund;
 import com.uit.backend_cinema.modules.payment.domain.entity.Refund;
 import com.uit.backend_cinema.modules.payment.domain.entity.RefundCause;
 import com.uit.backend_cinema.modules.payment.domain.entity.RefundStatus;
@@ -22,6 +23,9 @@ public interface RefundRepository {
     List<Refund> findByBookingId(Long bookingId);
 
     List<Refund> findByStatus(RefundStatus status);
+
+    /** Khoản hoàn CASH đang REQUESTED/PROCESSING, cũ nhất trước. */
+    List<OpenCashRefund> findOpenCashRefunds();
 
     boolean claimCashRefund(Long refundId, Long staffId, java.time.LocalDateTime claimedAt);
 

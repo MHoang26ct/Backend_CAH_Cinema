@@ -5,10 +5,13 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Repository;
 
+import com.uit.backend_cinema.modules.auth.domain.entity.AccountType;
+import com.uit.backend_cinema.modules.payment.domain.entity.OpenCashRefund;
 import com.uit.backend_cinema.modules.payment.domain.entity.Refund;
 import com.uit.backend_cinema.modules.payment.domain.entity.RefundCause;
 import com.uit.backend_cinema.modules.payment.domain.entity.RefundStatus;
 import com.uit.backend_cinema.modules.payment.domain.repository.RefundRepository;
+import com.uit.backend_cinema.modules.payment.infrastructure.dto.OpenCashRefundProjection;
 import com.uit.backend_cinema.modules.payment.infrastructure.entity.RefundJpaEntity;
 import com.uit.backend_cinema.modules.payment.infrastructure.repository.JpaRefundRepository;
 
@@ -59,6 +62,11 @@ public class RefundRepositoryImpl implements RefundRepository {
     }
 
     @Override
+    public List<OpenCashRefund> findOpenCashRefunds() {
+        return jpaRepository.findOpenCashRefunds().stream().map(this::toOpenCashRefund).toList();
+    }
+
+    @Override
     public boolean claimCashRefund(Long refundId, Long staffId, java.time.LocalDateTime claimedAt) {
         return jpaRepository.claimCashRefund(refundId, staffId, claimedAt, RefundStatus.PROCESSING) > 0;
     }
@@ -66,6 +74,23 @@ public class RefundRepositoryImpl implements RefundRepository {
     @Override
     public boolean confirmCashPayout(Long refundId, Long staffId, java.time.LocalDateTime processedAt) {
         return jpaRepository.confirmCashPayout(refundId, staffId, processedAt) > 0;
+    }
+
+    private OpenCashRefund toOpenCashRefund(OpenCashRefundProjection row) {
+        return OpenCashRefund.builder()
+                .refundId(row.getRefundId())
+                .bookingId(row.getBookingId())
+                .amount(row.getAmount())
+                .status(RefundStatus.valueOf(row.getStatus()))
+                .cause(RefundCause.valueOf(row.getCause()))
+                .contactName(row.getContactName())
+                .accountName(row.getAccountName())
+                .accountType(row.getAccountType() == null ? null : AccountType.valueOf(row.getAccountType()))
+                .actorStaffId(row.getActorStaffId())
+                .actorStaffName(row.getActorStaffName())
+                .claimedAt(row.getClaimedAt())
+                .createdAt(row.getCreatedAt())
+                .build();
     }
 
     private Refund toDomain(RefundJpaEntity entity) {

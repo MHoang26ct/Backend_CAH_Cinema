@@ -3,8 +3,11 @@ package com.uit.backend_cinema.modules.payment.domain.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.uit.backend_cinema.common.exception.BusinessException;
 import com.uit.backend_cinema.common.exception.ErrorCode;
+import com.uit.backend_cinema.modules.auth.domain.entity.AccountType;
+import com.uit.backend_cinema.modules.payment.api.dto.CashRefundListItemDTO;
 import com.uit.backend_cinema.modules.payment.api.dto.ClaimRefundResponseDTO;
 import com.uit.backend_cinema.modules.payment.api.dto.ConfirmCashPayoutResponseDTO;
+import com.uit.backend_cinema.modules.payment.domain.entity.OpenCashRefund;
 import com.uit.backend_cinema.modules.payment.domain.entity.PaymentGatewayRequest;
 import com.uit.backend_cinema.modules.payment.domain.entity.PaymentReceipt;
 import com.uit.backend_cinema.modules.payment.domain.entity.Refund;
@@ -81,6 +84,35 @@ public class RefundService {
         this.vnpayMerchantClient = vnpayMerchantClient;
         this.clock = clock != null ? clock : Clock.system(VN_ZONE);
         this.objectMapper = objectMapper;
+    }
+
+    /**
+     * Danh sách khoản hoàn tiền mặt chưa chi để nhân viên tại quầy xử lý.
+     */
+    @Transactional(readOnly = true)
+    public List<CashRefundListItemDTO> listOpenCashRefunds() {
+        return refundRepository.findOpenCashRefunds().stream()
+                .map(refund -> CashRefundListItemDTO.builder()
+                        .refundId(refund.getRefundId())
+                        .bookingId(refund.getBookingId())
+                        .amount(refund.getAmount())
+                        .status(refund.getStatus())
+                        .cause(refund.getCause())
+                        .customerName(customerName(refund))
+                        .actorStaffId(refund.getActorStaffId())
+                        .actorStaffName(refund.getActorStaffName())
+                        .claimedAt(refund.getClaimedAt())
+                        .createdAt(refund.getCreatedAt())
+                        .build())
+                .toList();
+    }
+
+    private String customerName(OpenCashRefund refund) {
+        if (refund.getContactName() != null && !refund.getContactName().isBlank()) {
+            return refund.getContactName();
+        }
+        // Tài khoản WALK_IN là bản ghi hệ thống, tên của nó không phải tên khách.
+        return refund.getAccountType() == AccountType.WALK_IN ? null : refund.getAccountName();
     }
 
     /**

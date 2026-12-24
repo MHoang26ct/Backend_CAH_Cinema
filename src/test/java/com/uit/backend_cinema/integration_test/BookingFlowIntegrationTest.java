@@ -43,13 +43,16 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
@@ -281,6 +284,46 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
         Optional<BookingJpaEntity> dbBooking = jpaBookingRepository.findById(quote.getBookingId());
         assertTrue(dbBooking.isPresent());
         assertEquals(BookingStatus.EXPIRED, dbBooking.get().getStatus());
+    }
+
+    @Test
+    @DisplayName("STF-31: Hủy booking đã thanh toán nhả khóa ghế của chủ đơn, giữ khóa của người khác")
+    void cancellingPaidBookingReleasesOnlyOwnerSeatLocks() {
+        SeatJpaEntity second = new SeatJpaEntity();
+        second.setRoomId(roomId);
+        second.setSeatRow(BigDecimal.ONE);
+        second.setSeatCol(BigDecimal.valueOf(2));
+        second.setSeatType(jpaSeatTypeRepository.findById(seatTypeId).orElseThrow());
+        second.setStatus(SeatStatus.ACTIVE);
+        second.setIsDeleted(false);
+        Long secondSeatId = jpaSeatRepository.save(second).getSeatId();
+
+        // Redis giả lập: ghế -> chủ khóa.
+        Map<Long, String> locks = new HashMap<>(Map.of(seatId, String.valueOf(userId),
+                secondSeatId, String.valueOf(userId)));
+        when(seatLockRepository.getLockedBy(any(), any()))
+                .thenAnswer(invocation -> locks.get(invocation.<Long>getArgument(1)));
+        doAnswer(invocation -> locks.remove(invocation.<Long>getArgument(1)))
+                .when(seatLockRepository).unlock(any(), any());
+
+        CreateBookingRequestDTO request = new CreateBookingRequestDTO();
+        request.setShowtimeId(showtimeId);
+        request.setSeatIds(List.of(seatId, secondSeatId));
+        request.setPaymentMethod(BookingPaymentMethod.MOMO);
+        Long bookingId = bookingService.createPrePaymentBooking(userId, request).getBookingId();
+        bookingService.confirmPaymentByGateway(bookingId, "momo-ref-cancel-" + bookingId, "MOMO");
+
+        // Khóa ghế thứ hai đã hết hạn và được người khác giữ lại.
+        String otherUser = String.valueOf(userId + 1);
+        locks.put(secondSeatId, otherUser);
+
+        var quote = bookingService.getCancellationQuote(bookingId, userId, false);
+        bookingService.cancelBooking(bookingId, userId, false,
+                com.uit.backend_cinema.modules.booking.api.dto.CancelBookingRequestDTO.builder()
+                        .quoteToken(quote.getQuoteToken()).build());
+
+        assertEquals(BookingStatus.CANCELLED, jpaBookingRepository.findById(bookingId).orElseThrow().getStatus());
+        assertEquals(Map.of(secondSeatId, otherUser), locks);
     }
 
     private Long createPendingForCancellation() {
