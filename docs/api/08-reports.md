@@ -5,7 +5,7 @@ Tất cả endpoint yêu cầu `ROLE_ADMIN` và đều nhận hai query bắt bu
 - `from`: ngày bắt đầu, định dạng `yyyy-MM-dd`
 - `to`: ngày kết thúc, định dạng `yyyy-MM-dd`
 
-Khoảng ngày tối đa 366 ngày.
+Khoảng ngày tối đa 366 ngày. Thiếu, để trống hoặc sai định dạng `from`/`to` trả HTTP 400 `VALIDATION_FAILED`.
 
 | Method | Endpoint | `ApiResponse.data` |
 | --- | --- | --- |
