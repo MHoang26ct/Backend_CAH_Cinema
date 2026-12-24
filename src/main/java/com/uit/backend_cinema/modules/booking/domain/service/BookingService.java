@@ -67,6 +67,7 @@ import com.uit.backend_cinema.modules.seat.domain.entity.Seat;
 import com.uit.backend_cinema.modules.seat.domain.service.SeatService;
 import com.uit.backend_cinema.modules.showtime.domain.entity.Showtime;
 import com.uit.backend_cinema.modules.showtime.domain.service.ShowtimeService;
+import com.uit.backend_cinema.modules.ticket.domain.entity.Ticket;
 import com.uit.backend_cinema.modules.ticket.domain.service.TicketService;
 import com.uit.backend_cinema.modules.voucher.domain.service.VoucherService;
 
@@ -688,7 +689,17 @@ public class BookingService {
     }
 
     private void releasePendingBookingResources(Booking booking) {
-        List<Long> seatIds = ticketService.findActiveDraftSeatIds(booking.getBookingId());
+        releaseSeatLocksAfterCommit(booking, ticketService.findActiveDraftSeatIds(booking.getBookingId()));
+
+        voucherService.releaseVoucherForExpiredBooking(booking.getVoucherId());
+        ticketService.expireDraftItems(booking.getBookingId());
+        foodOrderService.expireDraftItems(booking.getBookingId());
+    }
+
+    private void releaseSeatLocksAfterCommit(Booking booking, List<Long> seatIds) {
+        if (seatIds.isEmpty()) {
+            return;
+        }
         Long lockOwner = booking.getCreatedByStaffId() != null ? booking.getCreatedByStaffId() : booking.getUserId();
         // Redis locks cannot roll back with SQL. Release only after durable cancellation/expiry.
         Runnable releaseLocks = () -> {
@@ -706,10 +717,6 @@ public class BookingService {
         } else {
             releaseLocks.run();
         }
-
-        voucherService.releaseVoucherForExpiredBooking(booking.getVoucherId());
-        ticketService.expireDraftItems(booking.getBookingId());
-        foodOrderService.expireDraftItems(booking.getBookingId());
     }
 
     @Transactional(readOnly = true)
@@ -861,6 +868,10 @@ public class BookingService {
 
         // 2. Chuyển trạng thái vé sang CANCELLED để giải phóng ghế
         ticketService.cancelTicketsForBooking(bookingId);
+        // Ghế lấy từ vé thật (đơn PAID không còn vé nháp); không trả lại lượt voucher.
+        releaseSeatLocksAfterCommit(booking, ticketService.findAllByBookingId(bookingId).stream()
+                .map(Ticket::getSeatId)
+                .toList());
 
         // No payout is claimed for zero-value cancellations (no refund obligation).
         Long refundId = refund == null ? null : refund.getRefundId();

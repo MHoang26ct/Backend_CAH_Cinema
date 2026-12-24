@@ -32,6 +32,7 @@ import com.uit.backend_cinema.modules.price_config.domain.service.PriceConfigSer
 import com.uit.backend_cinema.modules.seat.domain.service.SeatService;
 import com.uit.backend_cinema.modules.showtime.domain.entity.Showtime;
 import com.uit.backend_cinema.modules.showtime.domain.service.ShowtimeService;
+import com.uit.backend_cinema.modules.ticket.domain.entity.Ticket;
 import com.uit.backend_cinema.modules.ticket.domain.service.TicketService;
 import com.uit.backend_cinema.modules.voucher.domain.service.VoucherService;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -499,6 +503,98 @@ class CancellationAndRefundTest {
         Refund savedRefund = refundCaptor.getValue();
         assertEquals(RefundCause.SHOWTIME_CANCELLED, savedRefund.getCause());
         assertEquals(new BigDecimal("150000"), savedRefund.getAmount());
+    }
+
+    @Test
+    @DisplayName("STF-31: Hủy đơn tại quầy nhả khóa ghế của nhân viên, lấy ghế từ vé thật và không trả voucher")
+    void cancelStaffBookingReleasesStaffOwnedLocksFromTickets() {
+        Booking booking = preparePaidCancellationWithTickets();
+        booking.setCreatedByStaffId(20L);
+
+        cancelPreparedBooking();
+
+        verify(seatService).releaseSeatLocksByOwner(100L, List.of(7L, 8L), 20L);
+        verify(seatService, never()).releaseSeatLocksByOwner(any(), any(), eq(10L));
+        verify(ticketService, never()).findActiveDraftSeatIds(any());
+        verifyNoInteractions(voucherService);
+    }
+
+    @Test
+    @DisplayName("STF-31: Hủy đơn online nhả khóa ghế của chính khách đặt")
+    void cancelOnlineBookingReleasesCustomerOwnedLocks() {
+        preparePaidCancellationWithTickets();
+
+        cancelPreparedBooking();
+
+        verify(seatService).releaseSeatLocksByOwner(100L, List.of(7L, 8L), 10L);
+        verify(ticketService, never()).findActiveDraftSeatIds(any());
+        verifyNoInteractions(voucherService);
+    }
+
+    @Test
+    @DisplayName("STF-31: Chỉ nhả khóa ghế sau khi transaction hủy đơn commit")
+    void cancelReleasesSeatLocksOnlyAfterCommit() {
+        preparePaidCancellationWithTickets();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cancelPreparedBooking();
+
+            verifyNoInteractions(seatService);
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            verify(seatService).releaseSeatLocksByOwner(100L, List.of(7L, 8L), 10L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("STF-31: Transaction hủy đơn rollback thì giữ nguyên khóa ghế")
+    void rolledBackCancellationKeepsSeatLocks() {
+        preparePaidCancellationWithTickets();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cancelPreparedBooking();
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(synchronization ->
+                    synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            verifyNoInteractions(seatService);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("STF-31: Redis lỗi khi nhả khóa vẫn hủy đơn thành công")
+    void redisFailureDoesNotFailCancellation() {
+        preparePaidCancellationWithTickets();
+        doThrow(new RedisConnectionFailureException("Redis down"))
+                .when(seatService).releaseSeatLocksByOwner(any(), any(), any());
+
+        CancelBookingResponseDTO result = cancelPreparedBooking();
+
+        assertEquals(BookingStatus.CANCELLED, result.getStatus());
+        verify(seatService).releaseSeatLocksByOwner(100L, List.of(7L, 8L), 10L);
+    }
+
+    private Booking preparePaidCancellationWithTickets() {
+        Booking booking = prepareCancellation();
+        booking.setVoucherId(99L);
+        prepareReceipt(booking);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(createRegisteredUser(10L)));
+        List<Ticket> tickets = List.of(createTicket(7L), createTicket(8L));
+        when(ticketService.findAllByBookingId(1L)).thenReturn(tickets);
+        return booking;
+    }
+
+    private Ticket createTicket(Long seatId) {
+        Ticket ticket = new Ticket();
+        ticket.setSeatId(seatId);
+        return ticket;
+    }
+
+    private CancelBookingResponseDTO cancelPreparedBooking() {
+        return bookingService.cancelBooking(1L, 10L, false,
+                CancelBookingRequestDTO.builder().expectedRefundAmount(new BigDecimal("130000")).build());
     }
 
     private Booking prepareCancellation() {
