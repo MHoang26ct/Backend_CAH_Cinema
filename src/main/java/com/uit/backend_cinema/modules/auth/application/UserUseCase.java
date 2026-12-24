@@ -38,7 +38,7 @@ public class UserUseCase {
         this.userApiMapper = userApiMapper;
     }
 
-    // Trả về thông tin cơ bản của user + 5 hóa đơn gần nhất.
+    // Trả về thông tin cơ bản của user + các booking gần nhất (kể cả đã hủy).
     public UserProfileResponseBundle getProfile(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException("User không tồn tại", ErrorCode.RESOURCE_NOT_FOUND));

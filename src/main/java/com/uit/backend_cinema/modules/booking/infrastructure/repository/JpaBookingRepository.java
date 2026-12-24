@@ -50,8 +50,11 @@ public interface JpaBookingRepository extends JpaRepository<BookingJpaEntity, Lo
     List<BookingJpaEntity> findActiveByShowtimeId(@Param("showtimeId") Long showtimeId);
 
     /**
-     * Lấy 5 booking gần nhất (PAID / CHECKED_IN) của user, kèm đầy đủ thông tin
-     * showtime, movie, cinema, room, ghế, thức ăn.
+     * Lấy 5 booking gần nhất (PAID / CHECKED_IN / REFUNDED) và 5 booking đã hủy gần nhất
+     * của user, kèm đầy đủ thông tin showtime, movie, cinema, room, ghế, thức ăn.
+     *
+     * Hai nhóm đếm riêng để vé đã hủy không đẩy vé còn hiệu lực khỏi danh sách.
+     * Booking hủy khi chưa thanh toán không có vé nên không được tính.
      *
      * Mỗi row = 1 ghế × 1 food item (null khi không có food).
      * UseCase sẽ group + assemble thành List&lt;FullInvoiceDTO&gt;.
@@ -94,12 +97,20 @@ public interface JpaBookingRepository extends JpaRepository<BookingJpaEntity, Lo
                 fo.total_price          AS foodTotalPrice
 
             FROM (
-                SELECT * FROM bookings
-                WHERE user_id    = :userId
-                  AND status     IN ('PAID', 'CHECKED_IN', 'REFUNDED')
-                  AND is_deleted = FALSE
-                ORDER BY created_at DESC
-                LIMIT 5
+                (SELECT * FROM bookings
+                 WHERE user_id    = :userId
+                   AND status     IN ('PAID', 'CHECKED_IN', 'REFUNDED')
+                   AND is_deleted = FALSE
+                 ORDER BY created_at DESC
+                 LIMIT 5)
+                UNION ALL
+                (SELECT * FROM bookings cancelled
+                 WHERE user_id    = :userId
+                   AND status     = 'CANCELLED'
+                   AND is_deleted = FALSE
+                   AND EXISTS (SELECT 1 FROM tickets t WHERE t.booking_id = cancelled.booking_id)
+                 ORDER BY created_at DESC
+                 LIMIT 5)
             ) b
 
             LEFT JOIN vouchers        v   ON v.voucher_id    = b.voucher_id

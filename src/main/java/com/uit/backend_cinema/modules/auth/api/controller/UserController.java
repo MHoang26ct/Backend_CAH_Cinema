@@ -37,7 +37,7 @@ public class UserController {
 
     /**
      * GET /api/v1/users/me
-     * Trả về thông tin profile + 5 booking gần nhất (đầy đủ thông tin hóa đơn).
+     * Trả về thông tin profile + các booking gần nhất, kể cả đã hủy (đầy đủ thông tin hóa đơn).
      */
     @GetMapping("/me")
     public ResponseEntity<?> getProfile() {
