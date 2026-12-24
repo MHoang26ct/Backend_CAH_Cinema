@@ -23,10 +23,13 @@
 | `POST` | `/api/v1/staff/bookings/{bookingId}/confirm-payment` | `paymentRef`, `gateway` bắt buộc |
 | `GET` | `/api/v1/staff/bookings/{bookingId}/cancellation-quote` | Xem báo giá hủy đơn tại quầy |
 | `POST` | `/api/v1/staff/bookings/{bookingId}/cancel` | Hủy đơn tại quầy kèm xác nhận quote token |
+| `GET` | `/api/v1/staff/refunds` | Danh sách khoản hoàn tiền mặt đang `REQUESTED`/`PROCESSING`, cũ nhất trước |
 | `POST` | `/api/v1/staff/refunds/{refundId}/claim` | Nhận xử lý hoàn tiền mặt (atomic claim) |
 | `POST` | `/api/v1/staff/refunds/{refundId}/confirm-cash-payout` | Xác nhận đã chi tiền mặt cho khách |
 
 Endpoint này yêu cầu `ROLE_STAFF` hoặc `ROLE_ADMIN`.
+
+`GET /api/v1/staff/refunds` trả `ApiResponse.data` là mảng (chỉ giao dịch `CASH`), mỗi phần tử gồm `refundId`, `bookingId`, `amount`, `status`, `cause`, `customerName`, `actorStaffId`, `actorStaffName`, `claimedAt`, `createdAt`. `customerName`, `actorStaffId`, `actorStaffName`, `claimedAt` có thể là `null`.
 
 ### Tạo booking tại quầy (`POST /api/v1/staff/bookings`)
 Request body (`StaffCreateBookingRequestDTO`):

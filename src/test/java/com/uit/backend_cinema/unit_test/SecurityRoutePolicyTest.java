@@ -68,6 +68,18 @@ class SecurityRoutePolicyTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"STAFF, 200", "ADMIN, 200", "USER, 403"})
+    void refundListAllowsOnlyStaffAndAdmin(String role, int expected) throws Exception {
+        mvc.perform(get("/api/v1/staff/refunds").header("Authorization", bearer(role)))
+                .andExpect(status().is(expected));
+    }
+
+    @Test
+    void anonymousCannotListRefunds() throws Exception {
+        mvc.perform(get("/api/v1/staff/refunds")).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
     @CsvSource({"STAFF, 403", "USER, 403", "ADMIN, 200"})
     void staffCannotUseAdminCrud(String role, int expected) throws Exception {
         mvc.perform(post("/api/v1/admin/movies").header("Authorization", bearer(role)))
