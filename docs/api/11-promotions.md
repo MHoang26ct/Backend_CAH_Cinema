@@ -22,6 +22,6 @@ Chỉ bài viết active được hiển thị. Response được bọc trong `A
 | `PUT` | `/api/v1/admin/promotions/{id}` | `PromotionArticleRequest`; trả `200 OK` và body trực tiếp |
 | `DELETE` | `/api/v1/admin/promotions/{id}` | trả `204 No Content` |
 
-`PromotionArticleRequest` có `title` và `shortDescription` bắt buộc; `startDate`, `endDate`, `conditions`, `imageUrl`, `note`, `isActive` là tùy chọn. Ngày dùng định dạng `yyyy-MM-dd`.
+`PromotionArticleRequest` có `title` và `shortDescription` bắt buộc; `startDate`, `endDate`, `conditions`, `imageUrl`, `note`, `isActive` là tùy chọn. Ngày dùng định dạng `yyyy-MM-dd`. Khi có cả hai ngày, `endDate` không được trước `startDate` (cùng ngày hợp lệ); vi phạm khi tạo hoặc sửa trả HTTP 400 `VALIDATION_FAILED`.
 
 Preview gồm `promotionId`, `title`, `shortDescription`, `imageUrl`, `createdAt`, `isActive`; endpoint chi tiết trả thêm nội dung và metadata bài viết.

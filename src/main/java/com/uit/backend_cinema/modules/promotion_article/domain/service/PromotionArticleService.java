@@ -49,6 +49,7 @@ public class PromotionArticleService {
         if (shortDescription == null || shortDescription.trim().isEmpty()) {
             throw new BusinessException("Mô tả ngắn không được để trống", ErrorCode.VALIDATION_FAILED);
         }
+        validateDateRange(startDate, endDate);
 
         PromotionArticle promotion = new PromotionArticle();
         promotion.setTitle(title);
@@ -75,6 +76,7 @@ public class PromotionArticleService {
         if (shortDescription == null || shortDescription.trim().isEmpty()) {
             throw new BusinessException("Mô tả ngắn không được để trống", ErrorCode.VALIDATION_FAILED);
         }
+        validateDateRange(startDate, endDate);
 
         promotion.setTitle(title);
         promotion.setShortDescription(shortDescription);
@@ -89,6 +91,12 @@ public class PromotionArticleService {
         }
 
         return promotionRepository.save(promotion);
+    }
+
+    private void validateDateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new BusinessException("Ngày kết thúc không được trước ngày bắt đầu", ErrorCode.VALIDATION_FAILED);
+        }
     }
 
     @Transactional
