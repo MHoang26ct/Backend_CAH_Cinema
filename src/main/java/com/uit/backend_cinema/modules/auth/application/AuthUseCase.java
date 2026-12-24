@@ -122,7 +122,7 @@ public class AuthUseCase {
                 .map(refreshTokenService::verifyExpiration)
                 .map(RefreshToken::getUserId)
                 .orElseThrow(() -> new BusinessException(
-                        "Refresh token không hợp lệ", ErrorCode.TOKEN_INVALID));
+                        "Refresh token không hợp lệ", ErrorCode.REFRESH_TOKEN_INVALID));
 
         UserDetails userDetails = userDetailsService.loadUserById(userId);
 

@@ -204,7 +204,7 @@ class CancellationAndRefundTest {
     @ParameterizedTest(name = "UT18: {0}, checked-in={1}, seconds until show={2}")
     @CsvSource({
             "PENDING, false, 90000, BOOKING_CANNOT_BE_CANCELLED",
-            "CHECKED_IN, true, 90000, BOOKING_CANNOT_BE_CANCELLED",
+            "CHECKED_IN, true, 90000, BOOKING_ALREADY_CHECKED_IN",
             "PAID, true, 90000, BOOKING_ALREADY_CHECKED_IN",
             "PAID, false, 7199, BOOKING_CANCEL_DEADLINE_EXCEEDED"
     })

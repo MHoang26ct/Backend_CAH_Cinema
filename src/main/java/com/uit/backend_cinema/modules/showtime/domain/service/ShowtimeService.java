@@ -92,6 +92,7 @@ public class ShowtimeService {
     }
 
     public MovieShowtimes getShowtimesByMovieId(Long movieId, LocalDate date) {
+        movieService.getById(movieId); // phim không tồn tại thì báo RESOURCE_NOT_FOUND
         return showtimeRepository.findShowtimesByMovieId(movieId, date);
     }
 
