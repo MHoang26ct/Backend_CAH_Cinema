@@ -5,8 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -22,8 +27,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.uit.backend_cinema.common.exception.BusinessException;
+import com.uit.backend_cinema.common.exception.ErrorCode;
+import com.uit.backend_cinema.common.exception.GlobalExceptionHandler;
+import com.uit.backend_cinema.modules.promotion_article.api.controller.PromotionAdminController;
+import com.uit.backend_cinema.modules.promotion_article.api.mapper.PromotionArticleApiMapper;
 import com.uit.backend_cinema.modules.promotion_article.domain.entity.PromotionArticle;
 import com.uit.backend_cinema.modules.promotion_article.domain.repository.PromotionArticleRepository;
 import com.uit.backend_cinema.modules.promotion_article.domain.service.PromotionArticleService;
@@ -166,5 +177,62 @@ public class PromotionArticleServiceTest {
 
         assertTrue(promotion.getIsDeleted());
         verify(promotionRepository).save(promotion);
+    }
+
+    @Test
+    void createPromotion_WithEndDateBeforeStartDate_ShouldThrowAndNotSave() {
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                promotionService.createPromotion("Title", "Short", startDate, startDate.minusDays(1), "Cond", "URL", "Note", true));
+
+        assertEquals(ErrorCode.VALIDATION_FAILED, ex.getCode());
+        assertEquals("Ngày kết thúc không được trước ngày bắt đầu", ex.getMessage());
+        verify(promotionRepository, never()).save(any(PromotionArticle.class));
+    }
+
+    @Test
+    void updatePromotion_WithEndDateBeforeStartDate_ShouldThrowAndNotSave() {
+        when(promotionRepository.findById(1L)).thenReturn(Optional.of(promotion));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                promotionService.updatePromotion(1L, "New Title", "New Desc", startDate, startDate.minusDays(1), "Cond", "URL", "Note", false));
+
+        assertEquals(ErrorCode.VALIDATION_FAILED, ex.getCode());
+        assertEquals("Ngày kết thúc không được trước ngày bắt đầu", ex.getMessage());
+        assertEquals("Test Title", promotion.getTitle());
+        verify(promotionRepository, never()).save(any(PromotionArticle.class));
+    }
+
+    @Test
+    void createPromotion_WithSameStartAndEndDate_ShouldSave() {
+        when(promotionRepository.save(any(PromotionArticle.class))).thenReturn(promotion);
+
+        promotionService.createPromotion("Title", "Short", startDate, startDate, "Cond", "URL", "Note", true);
+
+        verify(promotionRepository).save(any(PromotionArticle.class));
+    }
+
+    @Test
+    void createPromotion_WithOneDateMissing_ShouldSave() {
+        when(promotionRepository.save(any(PromotionArticle.class))).thenReturn(promotion);
+
+        promotionService.createPromotion("Title", "Short", null, endDate, "Cond", "URL", "Note", true);
+        promotionService.createPromotion("Title", "Short", startDate, null, "Cond", "URL", "Note", true);
+
+        verify(promotionRepository, org.mockito.Mockito.times(2)).save(any(PromotionArticle.class));
+    }
+
+    @Test
+    void createPromotionApi_WithEndDateBeforeStartDate_ShouldReturn400() throws Exception {
+        MockMvcBuilders.standaloneSetup(
+                        new PromotionAdminController(promotionService, mock(PromotionArticleApiMapper.class)))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build()
+                .perform(post("/api/v1/admin/promotions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"Title","shortDescription":"Short","startDate":"2026-05-10","endDate":"2026-05-09"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 }

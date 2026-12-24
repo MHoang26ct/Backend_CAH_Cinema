@@ -45,6 +45,8 @@ Request body (`StaffCreateBookingRequestDTO`):
 }
 ```
 
+`contactEmail` và `contactPhone` được bỏ trống; nếu có giá trị thì email phải đúng định dạng, số điện thoại gồm 9–11 chữ số, sai trả HTTP 400 `VALIDATION_FAILED`.
+
 ## Public
 
 | Method | Endpoint | Query |

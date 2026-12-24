@@ -14,9 +14,11 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -153,6 +155,20 @@ public class GlobalExceptionHandler {
             field.append('.').append(fieldError.getField());
         }
         return field.toString();
+    }
+
+    // Thiếu hoặc để trống tham số bắt buộc
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Bad Request", ErrorCode.VALIDATION_FAILED,
+                "Tham số '" + ex.getParameterName() + "' là bắt buộc", null);
+    }
+
+    // Tham số sai kiểu dữ liệu, ví dụ ngày không đúng định dạng
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Bad Request", ErrorCode.VALIDATION_FAILED,
+                "Tham số '" + ex.getName() + "' không đúng định dạng", null);
     }
 
     @ExceptionHandler(PropertyReferenceException.class)
