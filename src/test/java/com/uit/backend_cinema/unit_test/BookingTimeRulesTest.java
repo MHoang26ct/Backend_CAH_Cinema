@@ -115,10 +115,10 @@ class BookingTimeRulesTest {
         money("30000", saved.getFoodSubtotalGross());
         money("4200", saved.getRankDiscountAmount());
         money("0", saved.getLateDiscountAmount());
-        money("17142.86", saved.getVoucherDiscountSeat());
-        money("2857.14", saved.getVoucherDiscountFood());
-        money("159257.14", saved.getNetSeatAmount());
-        money("26542.86", saved.getNetFoodAmount());
+        money("17143", saved.getVoucherDiscountSeat());
+        money("2857", saved.getVoucherDiscountFood());
+        money("159257", saved.getNetSeatAmount());
+        money("26543", saved.getNetFoodAmount());
         money("20000", saved.getDiscountAmount());
         money("185800", saved.getTotalAmount());
         money("185800", quote.getTotalAmount());
@@ -167,9 +167,50 @@ class BookingTimeRulesTest {
         verifyNoInteractions(seats, vouchers, tickets, foods, payments, outbox);
     }
 
-    @Test void latePriceRoundsHalfUp() {
-        time(start.plusMinutes(16)); show.setBasePrice(new BigDecimal("0.05"));
-        money("0.04", service.createPrePaymentBooking(7L, request()).getLateDiscountAmount());
+    @Test void latePriceRoundsHalfUpToWholeVnd() {
+        time(start.plusMinutes(16)); show.setBasePrice(new BigDecimal("75015"));
+        // Vé 135027, sau hạng 132326 (giảm 2% = 2700.54 -> 2701), giảm muộn 66163
+        var quote = service.createPrePaymentBooking(7L, request());
+        money("66163", quote.getLateDiscountAmount());
+        show.setBasePrice(new BigDecimal("75016"));
+        // Vé 135028.8 -> 135029, sau hạng 132328 (2700.58 -> 2701), giảm muộn 66164
+        money("66164", service.createPrePaymentBooking(7L, request()).getLateDiscountAmount());
+        show.setBasePrice(new BigDecimal("75014"));
+        // Vé 135025.2 -> 135025, sau hạng 132324.5 -> 132324, giảm muộn 66162
+        money("66162", service.createPrePaymentBooking(7L, request()).getLateDiscountAmount());
+    }
+
+    @ParameterizedTest(name = "DEF-UI-59: ghế {0} x {1}, đồ ăn {2}, voucher {3}")
+    @CsvSource({
+            // Đơn trong báo cáo: 189225 - 3785 = 185440 (làm tròn phần giảm trước, giống web)
+            "145000, 1.305, 0, 0, 185440, 185440, 0",
+            // Phần vé và đồ ăn đều có phần lẻ sau giảm hạng
+            "145000, 1.305, 35025, 0, 219765, 185440, 34325",
+            // Voucher chia theo tỷ lệ
+            "145000, 1.305, 35025, 50000, 169765, 143249, 26516",
+            // Voucher lấy hết đơn
+            "145000, 1.305, 35025, 219765, 0, 0, 0"
+    })
+    void def59TotalsAreWholeVndAndPartsAddUp(String base, String multiplier, String food, String voucher,
+                                             String total, String netSeat, String netFood) {
+        time(start.minusHours(1));
+        show.setBasePrice(new BigDecimal(base));
+        SeatType normal = new SeatType(); normal.setPriceMultiplier(BigDecimal.ONE);
+        Seat seat = new Seat(); seat.setSeatId(5L); seat.setSeatType(normal);
+        when(seats.promoteLocksForCheckout(3L, List.of(5L), 1L, 7L)).thenReturn(List.of(seat));
+        when(prices.getPriceMultiplier(any(), any())).thenReturn(new BigDecimal(multiplier));
+        when(foods.calculateDraftSubtotal(any())).thenReturn(new BigDecimal(food));
+        when(vouchers.applyVoucherForBooking(any(), any())).thenReturn(new BigDecimal(voucher));
+
+        var quote = service.createPrePaymentBooking(7L, request());
+
+        money(total, quote.getTotalAmount());
+        money(netSeat, saved.getNetSeatAmount());
+        money(netFood, saved.getNetFoodAmount());
+        money(total, saved.getNetSeatAmount().add(saved.getNetFoodAmount()));
+        money(total, quote.getSeatSubtotal().add(quote.getFoodSubtotal()).subtract(quote.getDiscountAmount()));
+        saved.getTotalAmount().longValueExact(); // Stripe nhận số nguyên đồng
+        saved.getRankDiscountAmount().longValueExact();
     }
     @Test void normalBookingStillAppliesVoucherAndReportsBreakdown() {
         time(start.plusMinutes(14)); var r = request(); r.setVoucherId(4L);

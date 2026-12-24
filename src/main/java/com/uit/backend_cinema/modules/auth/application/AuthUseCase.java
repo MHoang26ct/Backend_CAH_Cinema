@@ -60,6 +60,10 @@ public class AuthUseCase {
         authService.sendRegistrationOtp(email);
     }
 
+    public void sendPasswordResetOtp(String email) {
+        authService.sendPasswordResetOtp(email);
+    }
+
     // ĐĂNG KÝ
     public AuthResponseDTO register(String email, String rawPassword, String name, String phone, String otp) {
         User user = authService.register(email, rawPassword, name, phone, otp);

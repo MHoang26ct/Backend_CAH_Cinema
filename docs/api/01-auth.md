@@ -8,7 +8,7 @@
 | `POST` | `/api/v1/auth/register` | `email`, `password`, `name`, `otp` bắt buộc; `phone` tùy chọn |
 | `POST` | `/api/v1/auth/login` | `email`, `password` bắt buộc |
 | `POST` | `/api/v1/auth/google` | `idToken` bắt buộc |
-| `POST` | `/api/v1/auth/send-otp` | `email` bắt buộc |
+| `POST` | `/api/v1/auth/send-otp` | `email` bắt buộc, đã đăng ký (quên mật khẩu) |
 | `POST` | `/api/v1/auth/verify-otp` | `email`, `otp` bắt buộc |
 | `POST` | `/api/v1/auth/fp-verify-otp` | `email`, `otp` bắt buộc |
 | `POST` | `/api/v1/auth/fp-change-password` | `email`, `newPassword`, `resetToken` bắt buộc |
@@ -37,6 +37,10 @@ Ví dụ register:
 Response thành công của đăng ký, login và Google login là `ApiResponse` chứa `accessToken`, `refreshToken` và thông tin `user`.
 
 `/refresh` trả `401 REFRESH_TOKEN_INVALID` khi refresh token không tồn tại, `401 TOKEN_EXPIRED` khi đã hết hạn.
+
+### Quên mật khẩu
+
+`/send-otp` chỉ gửi mã khi email thuộc một tài khoản đăng nhập được. Email chưa đăng ký trả `404 EMAIL_NOT_REGISTERED` với message "Email chưa được đăng ký" và không gửi mail; client chỉ chuyển sang bước nhập OTP khi nhận `200`. Cả luồng không phân biệt hoa/thường trong email.
 
 ## Phân biệt token và tương thích khi cập nhật
 

@@ -36,6 +36,14 @@ public class AuthService {
         notificationService.sendRegistrationOtp(normalizedEmail);
     }
 
+    // Gửi OTP quên mật khẩu, chỉ cho email có tài khoản đăng nhập được
+    public void sendPasswordResetOtp(String email) {
+        User user = userRepository.findByEmail(email)
+                .filter(User::isInteractiveAccount)
+                .orElseThrow(() -> new BusinessException("Email chưa được đăng ký", ErrorCode.EMAIL_NOT_REGISTERED));
+        notificationService.sendOtp(user.getEmail());
+    }
+
     // Đăng ký tài khoản bằng email
     @Transactional // Bật ghi dữ liệu cho hàm này
     public User register(String email, String rawPassword, String name, String phone, String otp) {

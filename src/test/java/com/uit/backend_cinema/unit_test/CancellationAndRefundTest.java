@@ -175,12 +175,12 @@ class CancellationAndRefundTest {
 
     @ParameterizedTest(name = "UT11: net seat {0}, net food {1}")
     @CsvSource({
-            "100000.98, 10.02, 100011.00, 50000, 50010.02, 50000.98",
-            "100001.00, 10.25, 100011.25, 50001, 50011.25, 50000.00",
-            "100001.02, 10.23, 100011.25, 50001, 50011.23, 50000.02"
+            "100000.98, 10.02, 100011.00, 50000, 10, 50010, 50001",
+            "100001.00, 10.25, 100011.25, 50001, 10, 50011, 50000.25",
+            "100001.02, 10.23, 100011.25, 50001, 10, 50011, 50000.25"
     })
-    void ut11FractionalNetRoundsTicketHalfUpToWholeVndButPreservesFood(
-            String netSeat, String netFood, String paid, String ticket, String total, String retained) {
+    void ut11FractionalNetRoundsTicketAndFoodToWholeVnd(
+            String netSeat, String netFood, String paid, String ticket, String food, String total, String retained) {
         Booking booking = createPaidBooking(1L, 10L, 100L,
                 new BigDecimal(netSeat), new BigDecimal(netFood), new BigDecimal(paid));
         // Gross values are deliberately different: the refund must use the paid net snapshot.
@@ -193,12 +193,51 @@ class CancellationAndRefundTest {
         assertTrue(quote.isCanCancel());
         assertMoney("0.50", quote.getTicketRefundRate());
         assertMoney(ticket, quote.getTicketRefundAmount());
-        assertMoney(netFood, quote.getFoodRefundAmount());
+        assertMoney(food, quote.getFoodRefundAmount());
         assertMoney(total, quote.getTotalRefundAmount());
         assertMoney(retained, quote.getRetainedAmount());
         assertMoney(netSeat, booking.getNetSeatAmount());
         assertMoney(netFood, booking.getNetFoodAmount());
         verifyNoInteractions(refundRepository, paymentReceiptRepository);
+    }
+
+    @ParameterizedTest(name = "DEF-UI-60: vé {0}, đồ ăn {1}, trả {2}, còn {3} giờ")
+    @CsvSource({
+            // Đơn trong báo cáo: 254.780đ, vé làm tròn lên
+            "206445.53, 48334.47, 254780, 25, 206446, 48334, 254780",
+            "206445.53, 48334.47, 254780, 7, 165156, 48334, 213490",
+            "206445.53, 48334.47, 254780, 3, 103223, 48334, 151557",
+            // Cả hai phần cùng lẻ .50: không được hoàn quá số đã trả
+            "206445.50, 48334.50, 254780, 25, 206446, 48334, 254780",
+            // Không có đồ ăn
+            "185440, 0, 185440, 25, 185440, 0, 185440",
+            "185440, 0, 185440, 7, 148352, 0, 148352",
+            "185440, 0, 185440, 3, 92720, 0, 92720",
+            // Đơn cũ lưu tổng lẻ: cổng chỉ thu phần nguyên đồng
+            "185440.50, 0, 185440.50, 25, 185440, 0, 185440"
+    })
+    void def60CancelRefundsWholeVndWithinAmountPaid(String netSeat, String netFood, String paid, int hours,
+                                                    String ticket, String food, String total) {
+        Booking booking = createPaidBooking(1L, 10L, 100L,
+                new BigDecimal(netSeat), new BigDecimal(netFood), new BigDecimal(paid));
+        booking.setVoucherId(77L);
+        when(bookingRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(booking));
+        prepareReceipt(booking);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(createRegisteredUser(10L)));
+        when(showtimeService.getById(100L)).thenReturn(createShowtime(100L, now.plusHours(hours)));
+
+        CancellationQuoteDTO quote = bookingService.calculateCancellationQuote(booking, now);
+        assertMoney(ticket, quote.getTicketRefundAmount());
+        assertMoney(food, quote.getFoodRefundAmount());
+        assertMoney(total, quote.getTotalRefundAmount());
+        assertTrue(quote.getRetainedAmount().signum() >= 0, "Không được hiện số giữ lại âm");
+
+        CancelBookingResponseDTO result = bookingService.cancelBooking(1L, 10L, false,
+                CancelBookingRequestDTO.builder().quoteToken(quote.getQuoteToken()).build());
+
+        assertEquals(BookingStatus.CANCELLED, booking.getStatus());
+        assertMoney(total, result.getRefundAmount());
+        verifyNoInteractions(voucherService);
     }
 
     @ParameterizedTest(name = "UT18: {0}, checked-in={1}, seconds until show={2}")

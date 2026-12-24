@@ -21,6 +21,10 @@ public interface BookingInvoiceRow {
     // Voucher (nullable)
     String getVoucherCode();
 
+    // Hoàn tiền do hủy (nullable)
+    BigDecimal getRefundAmount();
+    String getRefundStatus();
+
     // Showtime
     Long getShowtimeId();
     String getMovieFormat();

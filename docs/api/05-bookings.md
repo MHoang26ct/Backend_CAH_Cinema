@@ -56,7 +56,7 @@ Request body (`StaffCreateBookingRequestDTO`):
 | --- | --- | --- |
 | `GET` | `/api/v1/public/seats` | `showtimeId` bắt buộc |
 
-Mỗi ghế trả kèm `price`: giá của ghế ở suất đó, bằng hệ số loại ghế × `basePrice` × hệ số suất (định dạng phim và ngày/khung giờ). `price` chưa gồm giảm giá hạng, voucher và giảm giá bán muộn; với khách không có giảm giá hạng, tổng `price` của các ghế được chọn bằng `seatSubtotal` của booking (`seatSubtotal` đã trừ giảm giá hạng). Client hiển thị giá này, không tự tính lại. `GET /api/v1/admin/seats/rooms/{roomId}` không gắn với suất chiếu nên `price` là `null`.
+Mỗi ghế trả kèm `price`: giá của ghế ở suất đó, bằng hệ số loại ghế × `basePrice` × hệ số suất (định dạng phim và ngày/khung giờ), làm tròn về nguyên đồng. `price` chưa gồm giảm giá hạng, voucher và giảm giá bán muộn; với khách không có giảm giá hạng, tổng `price` của các ghế được chọn bằng `seatSubtotal` của booking (`seatSubtotal` đã trừ giảm giá hạng). Client hiển thị giá này, không tự tính lại. `GET /api/v1/admin/seats/rooms/{roomId}` không gắn với suất chiếu nên `price` là `null`.
 
 ## User đã đăng nhập
 
@@ -82,6 +82,7 @@ Mỗi ghế trả kèm `price`: giá của ghế ở suất đó, bằng hệ s�
 - Dưới 2h trước giờ chiếu: không cho phép hủy (`BOOKING_CANCEL_DEADLINE_EXCEEDED`).
 - Đơn đã có vé check-in: không cho phép hủy (`BOOKING_ALREADY_CHECKED_IN`).
 - Đồ ăn chưa giao (`!= FULFILLED`): hoàn 100% tiền đồ ăn net. Đồ ăn đã giao: không hoàn tiền đồ ăn.
+- Tiền hoàn của vé và đồ ăn đều là số nguyên đồng; tổng hoàn không vượt quá số khách đã trả.
 - Response trả `quoteToken` và `totalRefundAmount`. Khi gọi `/cancel`, bắt buộc gửi ít nhất một trong `quoteToken` hoặc `expectedRefundAmount`. Backend tính lại quote dưới khóa booking; nếu gửi cả hai thì cả hai phải khớp. Thiếu xác nhận hoặc giá đã đổi trả `QUOTE_EXPIRED_OR_CHANGED`; client phải lấy lại quote. Token là dấu vân tay của báo giá, không phải token xác thực/quyền truy cập.
 - `policySnapshot` được lưu nội bộ cùng booking và refund, không phải trường trong response quote.
 - Booking lịch sử được đánh dấu `legacy_snapshot_status=REVIEW_REQUIRED` bị chặn quote/cancel với `BOOKING_CANNOT_BE_CANCELLED` cho đến khi đối soát có bằng chứng.
@@ -111,6 +112,8 @@ Response tạo booking (`POST /api/v1/bookings`) trả `ApiResponse.data` với 
 ```
 
 `discountAmount` là tổng của `lateDiscountAmount` và `voucherDiscountAmount`.
+
+Mọi số tiền đều là số nguyên đồng. Từng khoản giảm (hạng thành viên trên tổng vé + đồ ăn, bán muộn, voucher) được làm tròn HALF_UP trước khi trừ. Ví dụ vé 189.225đ, hạng SILVER: giảm 3.785đ, còn 185.440đ.
 
 ## Callback thanh toán — Public
 

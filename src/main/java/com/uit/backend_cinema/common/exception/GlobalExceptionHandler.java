@@ -63,7 +63,7 @@ public class GlobalExceptionHandler {
 
             case OTP_RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case RESOURCE_NOT_FOUND, EMAIL_NOT_REGISTERED -> HttpStatus.NOT_FOUND;
 
             case INVALID_GOOGLE_TOKEN,
                  TOKEN_INVALID,

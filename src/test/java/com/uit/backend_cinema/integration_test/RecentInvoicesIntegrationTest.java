@@ -33,14 +33,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** Danh sách booking gần nhất trong GET /api/v1/users/me, trên PostgreSQL thật. */
 @SpringBootTest
@@ -50,6 +55,7 @@ class RecentInvoicesIntegrationTest extends TestcontainersConfig {
 
     @Autowired private UserUseCase userUseCase;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private TransactionTemplate transactions;
     @Autowired private JpaUserRepository jpaUserRepository;
     @Autowired private JpaBookingRepository jpaBookingRepository;
     @Autowired private JpaCinemaRepository jpaCinemaRepository;
@@ -122,7 +128,8 @@ class RecentInvoicesIntegrationTest extends TestcontainersConfig {
 
     @AfterEach
     void clean() {
-        for (String table : List.of("tickets", "bookings", "seats", "seat_types", "showtimes", "rooms", "movies", "cinemas")) {
+        for (String table : List.of("refunds", "payment_receipts", "tickets", "pending_ticket_items",
+                "booking_food_draft_items", "foods", "bookings", "seats", "seat_types", "showtimes", "rooms", "movies", "cinemas")) {
             jdbcTemplate.update("delete from " + table);
         }
         jdbcTemplate.update("delete from users where email like '%@recent-invoices.test'");
@@ -167,6 +174,175 @@ class RecentInvoicesIntegrationTest extends TestcontainersConfig {
         }
 
         assertEquals(List.of(cancelled), listedIds());
+    }
+
+    @Test
+    @DisplayName("DEF-UI-61: booking chờ thanh toán và hết hạn hiện kèm ghế, đồ ăn lấy từ bản nháp")
+    void pendingAndExpiredBookingsAreListedFromDrafts() {
+        Long paid = bookingWithTicket(BookingStatus.PAID, 1);
+        Long expired = booking(BookingStatus.EXPIRED, 2);
+        draft(expired, true); // hết hạn thì bản nháp bị xóa mềm
+        Long pending = booking(BookingStatus.PENDING, 3);
+        draft(pending, false);
+        Long purged = booking(BookingStatus.EXPIRED, 4); // bản nháp đã bị dọn sau 30 ngày
+
+        var invoices = userUseCase.getProfile(userId).recentInvoices();
+
+        assertEquals(List.of(purged, pending, expired, paid), invoices.stream().map(i -> i.getBookingId()).toList());
+        assertEquals(0, invoices.get(0).getSeats().size());
+        assertEquals("PENDING", invoices.get(1).getBookingStatus());
+        for (var invoice : invoices.subList(1, 3)) {
+            assertEquals(1, invoice.getSeats().size());
+            assertEquals(seatId, invoice.getSeats().get(0).getSeatId());
+            assertEquals(1, invoice.getFoods().size());
+            assertEquals(2, invoice.getFoods().get(0).getQuantity());
+            assertEquals(0, new BigDecimal("70000").compareTo(invoice.getFoodTotalPrice()));
+        }
+    }
+
+    @Test
+    @DisplayName("Booking chưa thanh toán không đẩy vé còn hiệu lực khỏi hóa đơn gần đây")
+    void unpaidBookingsDoNotPushOutTickets() {
+        Long paid = bookingWithTicket(BookingStatus.PAID, 0);
+        for (int day = 1; day <= 7; day++) {
+            booking(BookingStatus.EXPIRED, day);
+        }
+
+        assertEquals(6, listedIds().size());
+        assertEquals(paid, listedIds().get(5));
+    }
+
+    @Test
+    @DisplayName("Vé đã phát hành thì không lấy thêm bản nháp còn sót")
+    void issuedTicketsWinOverDrafts() {
+        Long paid = bookingWithTicket(BookingStatus.PAID, 1);
+        draft(paid, false);
+
+        assertEquals(1, userUseCase.getProfile(userId).recentInvoices().get(0).getSeats().size());
+    }
+
+    @Test
+    @DisplayName("DEF-UI-62: danh sách booking gồm mọi trạng thái, chia trang không sót, không trùng")
+    void bookingListReturnsEveryBookingAcrossPages() {
+        List<Long> expected = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            expected.add(0, bookingWithTicket(BookingStatus.PAID, 1)); // cùng thời điểm đặt
+        }
+        expected.add(0, bookingWithTicket(BookingStatus.CANCELLED, 2));
+        expected.add(0, booking(BookingStatus.CANCELLED, 3));
+        expected.add(0, booking(BookingStatus.EXPIRED, 4));
+        expected.add(0, booking(BookingStatus.PENDING, 5));
+        otherUsersBooking();
+
+        List<Long> listed = new ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            var result = userUseCase.getBookings(userId, PageRequest.of(page, 5));
+            assertEquals(11, result.getTotalElements());
+            assertEquals(3, result.getTotalPages());
+            result.forEach(invoice -> listed.add(invoice.getBookingId()));
+        }
+
+        assertEquals(expected, listed);
+        assertEquals(0, userUseCase.getBookings(userId, PageRequest.of(9, 5)).getNumberOfElements());
+    }
+
+    @Test
+    @DisplayName("DEF-UI-65: booking đã hủy có số tiền và trạng thái hoàn; khoản thu trùng không tính")
+    void cancelledBookingCarriesRefund() {
+        Long paid = bookingWithTicket(BookingStatus.PAID, 1);
+        refund(paid, "DUPLICATE_CHARGE", "100000", "SUCCEEDED");
+        Long cancelled = bookingWithTicket(BookingStatus.CANCELLED, 2);
+        refund(cancelled, "CUSTOMER_CANCELLED", "80000", "REQUESTED");
+
+        var bookings = userUseCase.getBookings(userId, PageRequest.of(0, 10)).getContent();
+
+        assertEquals(0, new BigDecimal("80000").compareTo(bookings.get(0).getRefundAmount()));
+        assertEquals("REQUESTED", bookings.get(0).getRefundStatus());
+        assertNull(bookings.get(1).getRefundAmount());
+        assertNull(bookings.get(1).getRefundStatus());
+        assertEquals("REQUESTED", userUseCase.getProfile(userId).recentInvoices().get(0).getRefundStatus());
+    }
+
+    @Test
+    @DisplayName("DEF-UI-63: chi thêm hoặc hoàn tiền thì hạng đổi đúng tại mốc; profile trả mốc kế tiếp")
+    void rankFollowsTotalPaid() {
+        assertRank("SILVER", "GOLD", "10000000");
+        spend("9999999"); // đã là 250 điểm vì điểm làm tròn, nhưng chưa đủ 10 triệu
+        assertRank("SILVER", "GOLD", "10000000");
+        spend("1");
+        assertRank("GOLD", "DIAMOND", "20000000");
+        spend("10000000");
+        assertRank("DIAMOND", null, null);
+        transactions.executeWithoutResult(tx -> jpaUserRepository.deductPaidAndRecalcRank(userId, BigDecimal.ONE));
+        assertRank("GOLD", "DIAMOND", "20000000");
+        transactions.executeWithoutResult(
+                tx -> jpaUserRepository.deductPaidAndRecalcRank(userId, new BigDecimal("99000000")));
+        assertRank("SILVER", "GOLD", "10000000");
+    }
+
+    @Test
+    @DisplayName("DEF-UI-63: migration nâng hạng tài khoản đã đạt mốc, không hạ ai, chạy lại được")
+    void rankMigrationOnlyPromotes() throws Exception {
+        String migration = Files.readString(Path.of("migrations/20261225_07_rank_thresholds.sql"));
+        String[][] cases = {
+                // tổng chi, hạng cũ, hạng sau khi chạy
+                {"9999999", "SILVER", "SILVER"}, {"10000000", "SILVER", "GOLD"}, {"19999999", "GOLD", "GOLD"},
+                {"20000000", "GOLD", "DIAMOND"}, {"25000000", "SILVER", "DIAMOND"}, {"0", "DIAMOND", "DIAMOND"}};
+        for (String[] c : cases) {
+            jdbcTemplate.update("update users set total_paid = ?, rank_level = ? where user_id = ?",
+                    new BigDecimal(c[0]), c[1], userId);
+            for (int run = 0; run < 2; run++) {
+                jdbcTemplate.execute(migration);
+                assertEquals(c[2], jdbcTemplate.queryForObject(
+                        "select rank_level from users where user_id = ?", String.class, userId));
+            }
+        }
+    }
+
+    private void spend(String amount) {
+        transactions.executeWithoutResult(
+                tx -> jpaUserRepository.accumulatePaidAndRecalcRank(userId, new BigDecimal(amount)));
+    }
+
+    private void assertRank(String rank, String next, String nextMin) {
+        var user = userUseCase.getProfile(userId).user();
+        assertEquals(rank, user.getRankLevel());
+        assertEquals(next, user.getNextRankLevel());
+        assertEquals(nextMin, user.getNextRankMinTotalPaid() == null
+                ? null : user.getNextRankMinTotalPaid().toPlainString());
+    }
+
+    private void draft(Long bookingId, boolean deleted) {
+        jdbcTemplate.update("insert into pending_ticket_items (booking_id, seat_id, unit_price, created_at, is_deleted) "
+                + "values (?, ?, 100000, now(), ?)", bookingId, seatId, deleted);
+        Long foodId = jdbcTemplate.queryForObject("insert into foods (name, price, category, is_available, is_deleted) "
+                + "values ('Trà sữa', 35000, 'Drink', true, false) returning food_id", Long.class);
+        jdbcTemplate.update("insert into booking_food_draft_items "
+                + "(booking_id, food_id, quantity, unit_price, created_at, is_deleted) values (?, ?, 2, 35000, now(), ?)",
+                bookingId, foodId, deleted);
+    }
+
+    private void refund(Long bookingId, String cause, String amount, String status) {
+        Long receiptId = jdbcTemplate.queryForObject("insert into payment_receipts "
+                + "(booking_id, gateway, transaction_reference, amount, verified_at, status, created_at) "
+                + "values (?, 'VNPAY', ?, 100000, now(), 'ALLOCATED', now()) returning payment_receipt_id",
+                Long.class, bookingId, "ref-" + bookingId);
+        jdbcTemplate.update("insert into refunds "
+                + "(payment_receipt_id, booking_id, cause, amount, status, request_reference, created_at) "
+                + "values (?, ?, ?, ?, ?, ?, now())",
+                receiptId, bookingId, cause, new BigDecimal(amount), status, "refund-" + bookingId);
+    }
+
+    private void otherUsersBooking() {
+        Long owner = userId;
+        UserJpaEntity other = new UserJpaEntity();
+        other.setName("Khách khác");
+        other.setEmail("khac@recent-invoices.test");
+        other.setPassword("x");
+        other.setAuthProvider("EMAIL");
+        userId = jpaUserRepository.save(other).getUserId();
+        bookingWithTicket(BookingStatus.PAID, 9);
+        userId = owner;
     }
 
     private List<Long> listedIds() {

@@ -2,6 +2,8 @@ package com.uit.backend_cinema.modules.auth.api.controller;
 
 import jakarta.validation.Valid;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -9,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.uit.backend_cinema.common.exception.BusinessException;
@@ -27,6 +30,8 @@ import com.uit.backend_cinema.modules.auth.domain.entity.User;
 @RequestMapping("/api/v1/users")
 public class UserController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final UserUseCase userUseCase;
     private final UserRepository userRepository;
 
@@ -44,6 +49,19 @@ public class UserController {
         Long userId = resolveUserId();
         UserUseCase.UserProfileResponseBundle bundle = userUseCase.getProfile(userId);
         return ResponseEntity.ok(ApiResponse.success(bundle, "Lấy thông tin profile thành công"));
+    }
+
+    /**
+     * GET /api/v1/users/me/bookings?page=0&size=10
+     * Toàn bộ booking của người đang đăng nhập, mọi trạng thái, mới đặt trước.
+     */
+    @GetMapping("/me/bookings")
+    public ResponseEntity<?> getBookings(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE));
+        return ResponseEntity.ok(ApiResponse.success(
+                userUseCase.getBookings(resolveUserId(), pageable), "Lấy danh sách booking thành công"));
     }
 
     /**

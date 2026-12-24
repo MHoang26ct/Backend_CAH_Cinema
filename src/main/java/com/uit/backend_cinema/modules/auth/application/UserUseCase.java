@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,10 +47,24 @@ public class UserUseCase {
                 .orElseThrow(() -> new BusinessException("User không tồn tại", ErrorCode.RESOURCE_NOT_FOUND));
 
         UserAccountPolicy.requireInteractive(user);
-        List<BookingInvoiceRow> rows = jpaBookingRepository.findTop5FullInvoicesByUserId(userId);
-        List<FullInvoiceDTO> invoices = assembleInvoices(rows);
+        List<FullInvoiceDTO> invoices = loadInvoices(jpaBookingRepository.findRecentBookingIdsByUserId(userId));
 
         return new UserProfileResponseBundle(userApiMapper.toDto(user), invoices);
+    }
+
+    // Toàn bộ booking của user (mọi trạng thái), mới đặt trước, có phân trang.
+    public Page<FullInvoiceDTO> getBookings(Long userId, Pageable pageable) {
+        UserAccountPolicy.requireInteractive(userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException("User không tồn tại", ErrorCode.RESOURCE_NOT_FOUND)));
+
+        Page<Long> ids = jpaBookingRepository.findBookingIdsByUserId(userId, pageable);
+        return new PageImpl<>(loadInvoices(ids.getContent()), pageable, ids.getTotalElements());
+    }
+
+    private List<FullInvoiceDTO> loadInvoices(List<Long> bookingIds) {
+        return bookingIds.isEmpty()
+                ? List.of()
+                : assembleInvoices(jpaBookingRepository.findInvoiceRowsByBookingIds(bookingIds));
     }
 
     // Cập nhật name / email / phone (chỉ field nào được gửi lên).
@@ -133,6 +150,8 @@ public class UserUseCase {
                     .totalPrice(header.getTotalPrice())
                     .bookingCreatedAt(header.getBookingCreatedAt())
                     .voucherCode(header.getVoucherCode())
+                    .refundAmount(header.getRefundAmount())
+                    .refundStatus(header.getRefundStatus())
                     .showtimeId(header.getShowtimeId())
                     .movieFormat(header.getMovieFormat())
                     .startTime(header.getStartTime())

@@ -92,6 +92,7 @@ public class SecurityConfig {
                         // Các API yêu cầu đăng nhập chung (bất kể role nào: USER, STAFF, ADMIN)
                         .requestMatchers(
                                 "/api/v1/users/me",
+                                "/api/v1/users/me/bookings",
                                 "/api/v1/bookings/**",
                                 "/api/v1/seats/**",
                                 "/api/v1/comments/**",

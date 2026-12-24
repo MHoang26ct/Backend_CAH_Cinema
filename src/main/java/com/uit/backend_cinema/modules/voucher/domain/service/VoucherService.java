@@ -128,8 +128,9 @@ public class VoucherService {
         if ("FIXED_AMOUNT".equals(voucher.getType().name())) {
             discount = voucher.getValue();
         } else {
+            // Tròn nguyên đồng, giống số tiền web hiện trước khi đặt
             discount = subtotal.multiply(voucher.getValue())
-                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                    .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
             if (voucher.getMaxDiscount() != null && voucher.getMaxDiscount().compareTo(BigDecimal.ZERO) > 0) {
                 discount = discount.min(voucher.getMaxDiscount());
             }
