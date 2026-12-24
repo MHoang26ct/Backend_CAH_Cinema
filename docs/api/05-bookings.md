@@ -80,6 +80,7 @@ Mỗi ghế trả kèm `price`: giá của ghế ở suất đó, bằng hệ s�
 - Trước giờ chiếu >= 6h: hoàn 80% tiền vé net, giữ lại 20%.
 - Trước giờ chiếu >= 2h: hoàn 50% tiền vé net, giữ lại 50%.
 - Dưới 2h trước giờ chiếu: không cho phép hủy (`BOOKING_CANCEL_DEADLINE_EXCEEDED`).
+- Đơn đã có vé check-in: không cho phép hủy (`BOOKING_ALREADY_CHECKED_IN`).
 - Đồ ăn chưa giao (`!= FULFILLED`): hoàn 100% tiền đồ ăn net. Đồ ăn đã giao: không hoàn tiền đồ ăn.
 - Response trả `quoteToken` và `totalRefundAmount`. Khi gọi `/cancel`, bắt buộc gửi ít nhất một trong `quoteToken` hoặc `expectedRefundAmount`. Backend tính lại quote dưới khóa booking; nếu gửi cả hai thì cả hai phải khớp. Thiếu xác nhận hoặc giá đã đổi trả `QUOTE_EXPIRED_OR_CHANGED`; client phải lấy lại quote. Token là dấu vân tay của báo giá, không phải token xác thực/quyền truy cập.
 - `policySnapshot` được lưu nội bộ cùng booking và refund, không phải trường trong response quote.

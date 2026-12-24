@@ -824,12 +824,14 @@ public class BookingService {
             UserAccountPolicy.requireInteractive(user);
         }
 
-        if (booking.getStatus() != BookingStatus.PAID) {
-            throw new BusinessException("Không thể hủy booking ở trạng thái " + booking.getStatus(), ErrorCode.BOOKING_CANNOT_BE_CANCELLED);
+        // Check-in vé đầu tiên đã chuyển booking sang CHECKED_IN
+        if (booking.getStatus() == BookingStatus.CHECKED_IN
+                || (booking.getStatus() == BookingStatus.PAID && ticketService.hasAnyCheckedInTicket(bookingId))) {
+            throw new BusinessException("Vé của booking đã được check-in, không thể hủy đơn", ErrorCode.BOOKING_ALREADY_CHECKED_IN);
         }
 
-        if (ticketService.hasAnyCheckedInTicket(bookingId)) {
-            throw new BusinessException("Vé của booking đã được check-in, không thể hủy đơn", ErrorCode.BOOKING_ALREADY_CHECKED_IN);
+        if (booking.getStatus() != BookingStatus.PAID) {
+            throw new BusinessException("Không thể hủy booking ở trạng thái " + booking.getStatus(), ErrorCode.BOOKING_CANNOT_BE_CANCELLED);
         }
 
         LocalDateTime now = LocalDateTime.now(clock);

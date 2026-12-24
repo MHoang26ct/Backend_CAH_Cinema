@@ -36,6 +36,8 @@ Ví dụ register:
 
 Response thành công của đăng ký, login và Google login là `ApiResponse` chứa `accessToken`, `refreshToken` và thông tin `user`.
 
+`/refresh` trả `401 REFRESH_TOKEN_INVALID` khi refresh token không tồn tại, `401 TOKEN_EXPIRED` khi đã hết hạn.
+
 ## Phân biệt token và tương thích khi cập nhật
 
 - **Access token** có claim `purpose=ACCESS`, `sub` là định danh đăng nhập và `userId` khớp tài khoản hiện tại. Chỉ loại này dùng trong `Authorization: Bearer ...` để truy cập API cần đăng nhập. Quyền lấy từ tài khoản trong DB, không lấy từ claim role do token khai báo.

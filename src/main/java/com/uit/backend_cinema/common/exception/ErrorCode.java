@@ -13,7 +13,8 @@ public enum ErrorCode {
 
     // Token
     TOKEN_EXPIRED,              // Refresh token đã hết hạn
-    TOKEN_INVALID,              // Refresh token không tồn tại / sai
+    REFRESH_TOKEN_INVALID,      // Refresh token không tồn tại / sai khi gia hạn phiên
+    TOKEN_INVALID,              // Token đặt lại mật khẩu sai, hoặc đăng xuất với refresh token sai
     OTP_RATE_LIMITED,           // Gửi lại OTP quá nhanh
     OTP_INVALID,                // OTP không hợp lệ
 

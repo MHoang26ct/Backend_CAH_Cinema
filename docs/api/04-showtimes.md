@@ -33,4 +33,4 @@
 | `GET` | `/api/v1/public/showtimes/movies/{movieId}` | `date` (`yyyy-MM-dd`) |
 | `GET` | `/api/v1/public/showtimes/cinemas/{cinemaId}` | `date` (`yyyy-MM-dd`) |
 
-Các endpoint public chỉ trả suất `AVAILABLE`; suất, phòng, rạp hoặc phim đã xóa không xuất hiện. Response được bọc trong `ApiResponse`.
+Các endpoint public chỉ trả suất `AVAILABLE`; suất, phòng, rạp hoặc phim đã xóa không xuất hiện. Endpoint theo phim trả `404 RESOURCE_NOT_FOUND` khi phim không tồn tại hoặc đã xóa; phim chưa có suất vẫn trả `200`. Response được bọc trong `ApiResponse`.

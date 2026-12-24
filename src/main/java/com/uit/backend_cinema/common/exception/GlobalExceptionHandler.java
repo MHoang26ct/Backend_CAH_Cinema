@@ -56,6 +56,7 @@ public class GlobalExceptionHandler {
 
             case INVALID_CREDENTIALS,
                  TOKEN_EXPIRED,
+                 REFRESH_TOKEN_INVALID,
                  ACCESS_TOKEN_EXPIRED,
                  UNAUTHORIZED ->
                     HttpStatus.UNAUTHORIZED;
