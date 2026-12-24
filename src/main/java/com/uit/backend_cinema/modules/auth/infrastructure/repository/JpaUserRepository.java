@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.uit.backend_cinema.modules.auth.domain.entity.AccountType;
+import com.uit.backend_cinema.modules.auth.domain.entity.UserRank;
 import com.uit.backend_cinema.modules.auth.infrastructure.entity.UserJpaEntity;
 
 @Repository
@@ -22,7 +23,7 @@ public interface JpaUserRepository extends JpaRepository<UserJpaEntity, Long> {
 
     /**
      * Cộng thêm {@code amount} vào total_paid, tính lại total_points
-     * (1 điểm = 40,000 VNĐ) và cập nhật rank_level tương ứng.
+     * (1 điểm = 40,000 VNĐ) và cập nhật rank_level theo tổng chi tiêu ({@link UserRank}).
      * Thực hiện trong 1 lần UPDATE duy nhất, tránh race condition.
      */
     @Modifying
@@ -31,8 +32,10 @@ public interface JpaUserRepository extends JpaRepository<UserJpaEntity, Long> {
                 u.totalPaid   = u.totalPaid + :amount,
                 u.totalPoint  = CAST((u.totalPaid + :amount) / 40000 AS int),
                 u.rankLevel   = CASE
-                    WHEN CAST((u.totalPaid + :amount) / 40000 AS int) >= 1501 THEN 'DIAMOND'
-                    WHEN CAST((u.totalPaid + :amount) / 40000 AS int) >= 501  THEN 'GOLD'
+                    WHEN (u.totalPaid + :amount) >= """ + UserRank.Threshold.DIAMOND + """
+                         THEN 'DIAMOND'
+                    WHEN (u.totalPaid + :amount) >= """ + UserRank.Threshold.GOLD + """
+                         THEN 'GOLD'
                     ELSE 'SILVER'
                 END
             WHERE u.userId = :userId
@@ -50,8 +53,10 @@ public interface JpaUserRepository extends JpaRepository<UserJpaEntity, Long> {
                 u.totalPaid   = CASE WHEN (u.totalPaid - :amount) < 0 THEN 0 ELSE (u.totalPaid - :amount) END,
                 u.totalPoint  = CAST(CASE WHEN (u.totalPaid - :amount) < 0 THEN 0 ELSE (u.totalPaid - :amount) END / 40000 AS int),
                 u.rankLevel   = CASE
-                    WHEN CAST(CASE WHEN (u.totalPaid - :amount) < 0 THEN 0 ELSE (u.totalPaid - :amount) END / 40000 AS int) >= 1501 THEN 'DIAMOND'
-                    WHEN CAST(CASE WHEN (u.totalPaid - :amount) < 0 THEN 0 ELSE (u.totalPaid - :amount) END / 40000 AS int) >= 501  THEN 'GOLD'
+                    WHEN (u.totalPaid - :amount) >= """ + UserRank.Threshold.DIAMOND + """
+                         THEN 'DIAMOND'
+                    WHEN (u.totalPaid - :amount) >= """ + UserRank.Threshold.GOLD + """
+                         THEN 'GOLD'
                     ELSE 'SILVER'
                 END
             WHERE u.userId = :userId

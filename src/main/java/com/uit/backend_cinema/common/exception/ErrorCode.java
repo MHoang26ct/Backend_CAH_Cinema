@@ -8,6 +8,7 @@ public enum ErrorCode {
 
     // Auth
     EMAIL_ALREADY_EXISTS,       // Email đã được đăng ký
+    EMAIL_NOT_REGISTERED,       // Email chưa có tài khoản (quên mật khẩu)
     INVALID_CREDENTIALS,        // Sai email hoặc mật khẩu
     INVALID_GOOGLE_TOKEN,       // Google ID Token không hợp lệ
 

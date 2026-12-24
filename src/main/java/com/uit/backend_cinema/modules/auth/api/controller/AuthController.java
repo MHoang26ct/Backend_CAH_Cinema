@@ -36,25 +36,25 @@ public class AuthController {
         this.authUseCase = authUseCase;
     }
 
-    // GỬI OTP
+    // GỬI OTP (quên mật khẩu)
     @PostMapping("/send-otp")
     public ResponseEntity<?> sendOtp(@Valid @RequestBody SendOtpRequestDTO requestDTO) {
-        notificationService.sendOtp(requestDTO.getEmail());
+        authUseCase.sendPasswordResetOtp(normalizeEmail(requestDTO.getEmail()));
         return ResponseEntity.ok(ApiResponse.success(null, "Gửi OTP thành công"));
     }
 
     // XÁC THỰC OTP
     @PostMapping("/verify-otp")
     public ResponseEntity<?> verifyOtp(@Valid @RequestBody VerifyOtpRequestDTO requestDTO) {
-        boolean isVerified = notificationService.verifyOtp(requestDTO.getEmail(), requestDTO.getOtp());
+        boolean isVerified = notificationService.verifyOtp(normalizeEmail(requestDTO.getEmail()), requestDTO.getOtp());
         return ResponseEntity.ok(ApiResponse.success(isVerified, "Xác thực OTP thành công"));
     }
 
     @PostMapping("/fp-verify-otp")
     public ResponseEntity<?> verifyOtpForgetPassword(@Valid @RequestBody VerifyOtpRequestDTO requestDTO) {
-        boolean isVerified = notificationService.verifyOtp(requestDTO.getEmail(), requestDTO.getOtp());
+        boolean isVerified = notificationService.verifyOtp(normalizeEmail(requestDTO.getEmail()), requestDTO.getOtp());
         if (isVerified) {
-            FP_VerifyOtpResponseOTP response = authUseCase.generateResetToken(requestDTO.getEmail());
+            FP_VerifyOtpResponseOTP response = authUseCase.generateResetToken(normalizeEmail(requestDTO.getEmail()));
             return ResponseEntity.ok(ApiResponse.success(response, "Xác thực OTP thành công"));
         }
         return ResponseEntity.ok(ApiResponse.success(null, "Xác thực OTP thất bại"));
@@ -62,7 +62,7 @@ public class AuthController {
 
     @PostMapping("/fp-change-password")
     public ResponseEntity<?> changePasswordForget(@Valid @RequestBody ChangePasswordForgetRequestDTO requestDTO) {
-        authUseCase.changePassword_Forget(requestDTO.getEmail(), requestDTO.getNewPassword(), requestDTO.getResetToken());
+        authUseCase.changePassword_Forget(normalizeEmail(requestDTO.getEmail()), requestDTO.getNewPassword(), requestDTO.getResetToken());
         return ResponseEntity.ok(ApiResponse.success(null, "Đổi mật khẩu thành công"));
     }
 
@@ -118,5 +118,10 @@ public class AuthController {
     public ResponseEntity<?> logout(@RequestBody RefreshTokenDTO request) {
         authUseCase.logout(request.getRefreshToken());
         return ResponseEntity.ok(ApiResponse.success(null, "Đăng xuất thành công"));
+    }
+
+    // Tài khoản lưu email dạng chữ thường; cả luồng quên mật khẩu phải dùng cùng một dạng
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase();
     }
 }

@@ -2,11 +2,13 @@ package com.uit.backend_cinema.unit_test;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -17,6 +19,9 @@ import com.uit.backend_cinema.common.util.JwtUtil;
 import com.uit.backend_cinema.modules.auth.api.controller.AuthController;
 import com.uit.backend_cinema.modules.auth.api.mapper.UserApiMapper;
 import com.uit.backend_cinema.modules.auth.application.AuthUseCase;
+import com.uit.backend_cinema.modules.auth.domain.entity.AccountType;
+import com.uit.backend_cinema.modules.auth.domain.entity.User;
+import com.uit.backend_cinema.modules.auth.domain.repository.UserRepository;
 import com.uit.backend_cinema.modules.auth.domain.service.AuthService;
 import com.uit.backend_cinema.modules.auth.domain.service.RefreshTokenService;
 import com.uit.backend_cinema.modules.auth.infrastructure.security.CustomUserDetailsService;
@@ -31,6 +36,8 @@ import com.uit.backend_cinema.modules.showtime.domain.service.ShowtimeService;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -70,6 +77,43 @@ class ApiErrorContractTest {
                         .content("{\"refreshToken\":\"invalid-refresh-token\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("TOKEN_INVALID"));
+    }
+
+    @Test
+    @DisplayName("DEF-UI-66: quên mật khẩu với email chưa đăng ký trả 404 và không gửi OTP")
+    void forgotPasswordOtpIsRefusedForUnknownEmail() throws Exception {
+        UserRepository users = mock(UserRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        User member = new User();
+        member.setEmail("khach@movix.vn");
+        User system = new User();
+        system.setEmail("quay@movix.vn");
+        system.setAccountType(AccountType.WALK_IN);
+        when(users.findByEmail("khach@movix.vn")).thenReturn(Optional.of(member));
+        when(users.findByEmail("quay@movix.vn")).thenReturn(Optional.of(system));
+        AuthUseCase useCase = new AuthUseCase(new AuthService(users, mock(PasswordEncoder.class), notifications),
+                mock(RefreshTokenService.class), mock(CustomUserDetailsService.class), mock(JwtUtil.class),
+                mock(UserApiMapper.class));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(useCase, notifications))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+
+        for (String email : List.of("la@movix.vn", "quay@movix.vn")) {
+            mvc.perform(post("/api/v1/auth/send-otp").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\"}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("EMAIL_NOT_REGISTERED"))
+                    .andExpect(jsonPath("$.message").value("Email chưa được đăng ký"));
+        }
+        verifyNoInteractions(notifications);
+
+        // Email viết hoa vẫn là tài khoản đã đăng ký, và các bước sau dùng cùng một dạng email
+        mvc.perform(post("/api/v1/auth/send-otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"Khach@Movix.vn\"}")).andExpect(status().isOk());
+        verify(notifications).sendOtp("khach@movix.vn");
+        when(notifications.verifyOtp("khach@movix.vn", "123456")).thenReturn(true);
+        mvc.perform(post("/api/v1/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"Khach@Movix.vn\",\"otp\":\"123456\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(true));
     }
 
     @Test

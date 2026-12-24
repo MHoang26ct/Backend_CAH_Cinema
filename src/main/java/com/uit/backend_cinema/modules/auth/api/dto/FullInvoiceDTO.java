@@ -25,6 +25,10 @@ public class FullInvoiceDTO {
     // Voucher (nullable)
     private String voucherCode;
 
+    // Hoàn tiền do hủy vé / hủy suất (null khi không có khoản nào phải hoàn)
+    private BigDecimal refundAmount;
+    private String refundStatus;
+
     // Showtime
     private Long showtimeId;
     private String movieFormat;

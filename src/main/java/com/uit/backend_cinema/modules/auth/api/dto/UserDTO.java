@@ -16,4 +16,7 @@ public class UserDTO {
     private BigDecimal totalPaid;
     private Integer totalPoint;
     private String rankLevel;
+    // Hạng kế tiếp và tổng chi tiêu cần đạt; null khi đã ở hạng cao nhất
+    private String nextRankLevel;
+    private BigDecimal nextRankMinTotalPaid;
 }

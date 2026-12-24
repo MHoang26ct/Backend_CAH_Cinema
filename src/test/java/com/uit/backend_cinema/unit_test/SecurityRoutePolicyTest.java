@@ -107,6 +107,13 @@ class SecurityRoutePolicyTest {
     }
 
     @Test
+    void ownBookingListRequiresLogin() throws Exception {
+        mvc.perform(get("/api/v1/users/me/bookings")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/users/me/bookings").header("Authorization", bearer("USER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void customerAccessCanReachCustomerRoute() throws Exception {
         mvc.perform(post("/api/v1/bookings").header("Authorization", bearer("USER")))
                 .andExpect(status().isOk());
@@ -139,7 +146,7 @@ class SecurityRoutePolicyTest {
 
     @RestController
     static class ProbeController {
-        @RequestMapping({"/api/v1/staff/**", "/api/v1/admin/**", "/api/v1/bookings",
+        @RequestMapping({"/api/v1/staff/**", "/api/v1/admin/**", "/api/v1/bookings", "/api/v1/users/me/bookings",
                 "/api/v1/auth/change-password", "/api/v1/public/probe"})
         String probe() {
             return "ok";

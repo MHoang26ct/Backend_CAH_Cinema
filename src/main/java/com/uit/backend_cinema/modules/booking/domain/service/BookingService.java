@@ -319,20 +319,21 @@ public class BookingService {
 
             ticketService.createDraftItems(booking.getBookingId(), selectedSeats, showtime, showtimeMultiplier);
             var foodDraftItems = foodOrderService.createDraftItems(booking.getBookingId(), foodItems);
-            BigDecimal foodSubtotalGross = foodOrderService.calculateDraftSubtotal(foodDraftItems);
+            BigDecimal foodSubtotalGross = VndMoney.round(foodOrderService.calculateDraftSubtotal(foodDraftItems));
 
             BigDecimal rankRate = (customer.getAccountType() == AccountType.WALK_IN || customer.getRankLevel() == null)
                     ? BigDecimal.ZERO
                     : customer.getRankLevel().getDiscountRate();
-            BigDecimal factor = BigDecimal.ONE.subtract(rankRate);
 
-            BigDecimal seatSubtotalAfterRank = seatSubtotalGross.multiply(factor);
-            BigDecimal foodSubtotalAfterRank = foodSubtotalGross.multiply(factor);
-            BigDecimal rankDiscount = (seatSubtotalGross.subtract(seatSubtotalAfterRank))
-                    .add(foodSubtotalGross.subtract(foodSubtotalAfterRank));
+            // Mọi khoản giảm được làm tròn về nguyên đồng trước khi trừ (web cũng tính như vậy), nên tổng
+            // tiền luôn nguyên. Phần đồ ăn là phần còn lại, để vé + đồ ăn đúng bằng tổng.
+            BigDecimal rankDiscount = VndMoney.round(seatSubtotalGross.add(foodSubtotalGross).multiply(rankRate));
+            BigDecimal seatRankDiscount = VndMoney.round(seatSubtotalGross.multiply(rankRate));
+            BigDecimal seatSubtotalAfterRank = seatSubtotalGross.subtract(seatRankDiscount);
+            BigDecimal foodSubtotalAfterRank = foodSubtotalGross.subtract(rankDiscount.subtract(seatRankDiscount));
 
             BigDecimal lateDiscount = late
-                    ? seatSubtotalAfterRank.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP)
+                    ? VndMoney.round(seatSubtotalAfterRank.multiply(new BigDecimal("0.50")))
                     : BigDecimal.ZERO;
             BigDecimal seatAfterLate = seatSubtotalAfterRank.subtract(lateDiscount);
 
@@ -344,10 +345,10 @@ public class BookingService {
             if (!late) {
                 BigDecimal applied = voucherService.applyVoucherForBooking(voucherId, subtotalBeforeVoucher);
                 if (applied != null && applied.compareTo(BigDecimal.ZERO) > 0) {
-                    voucherDiscountTotal = applied;
+                    voucherDiscountTotal = VndMoney.round(applied);
                     if (subtotalBeforeVoucher.compareTo(BigDecimal.ZERO) > 0) {
                         voucherDiscountSeat = voucherDiscountTotal.multiply(seatAfterLate)
-                                .divide(subtotalBeforeVoucher, 2, RoundingMode.HALF_UP)
+                                .divide(subtotalBeforeVoucher, 0, RoundingMode.HALF_UP)
                                 .min(seatAfterLate);
                         voucherDiscountFood = voucherDiscountTotal.subtract(voucherDiscountSeat).min(foodSubtotalAfterRank);
                     }
@@ -780,10 +781,12 @@ public class BookingService {
         BigDecimal foodRefundAmount = BigDecimal.ZERO;
 
         if (canCancel) {
-            ticketRefundAmount = VndMoney.round(netSeat.multiply(ticketRefundRate));
+            // Đơn cũ có thể lưu phần vé/đồ ăn lẻ dưới 1 đồng: làm tròn từng phần nhưng tổng không vượt số đã trả
+            BigDecimal paidAmount = collectedAmount(booking);
+            ticketRefundAmount = VndMoney.round(netSeat.multiply(ticketRefundRate)).min(paidAmount);
             // Đồ ăn chưa phục vụ hoàn 100% net food
             if (booking.getFoodFulfillmentStatus() != FoodFulfillmentStatus.FULFILLED) {
-                foodRefundAmount = netFood;
+                foodRefundAmount = VndMoney.round(netFood).min(paidAmount.subtract(ticketRefundAmount));
             }
         }
 
@@ -808,6 +811,11 @@ public class BookingService {
                 .reason(reason)
                 .quoteToken(quoteToken)
                 .build();
+    }
+
+    /** Số tiền cổng thực thu: đơn cũ có tổng lẻ dưới 1 đồng chỉ được thu phần nguyên. */
+    private static BigDecimal collectedAmount(Booking booking) {
+        return booking.getTotalAmount().setScale(0, RoundingMode.DOWN);
     }
 
     @Transactional
@@ -945,15 +953,16 @@ public class BookingService {
             // Serialize against settlement/cancellation, then re-read the winning state.
             Booking booking = bookingRepository.findByIdForUpdate(candidate.getBookingId()).orElseThrow();
             if (booking.getStatus() == BookingStatus.PAID) {
-                if (booking.getTotalAmount().signum() > 0) {
-                    PaymentReceipt receipt = requireAllocatedReceipt(booking, booking.getTotalAmount());
+                BigDecimal refundAmount = collectedAmount(booking);
+                if (refundAmount.signum() > 0) {
+                    PaymentReceipt receipt = requireAllocatedReceipt(booking, refundAmount);
                     String policy;
                     try {
                         policy = objectMapper.writeValueAsString(java.util.Map.of("reason", reason == null ? "" : reason));
                     } catch (JsonProcessingException ex) {
                         throw new BusinessException("Không thể lưu chính sách hoàn tiền", ErrorCode.INTERNAL_ERROR, ex);
                     }
-                    createCancellationRefund(booking, receipt, booking.getTotalAmount(), RefundCause.SHOWTIME_CANCELLED, policy, now);
+                    createCancellationRefund(booking, receipt, refundAmount, RefundCause.SHOWTIME_CANCELLED, policy, now);
                 }
                 // Financial completion is represented by Refund.status, not Booking.status.
                 booking.setStatus(BookingStatus.CANCELLED);

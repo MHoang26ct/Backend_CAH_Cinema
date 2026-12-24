@@ -246,7 +246,7 @@ Mọi đóng góp cải tiến đều được hoan nghênh. Khi gửi PR, vui l
 - Chỉ giữ ghế/tạo booking khi `now + 15 phút <= startTime + thời lượng gốc / 2`.
   Booking mới có hạn thanh toán 15 phút; tại đúng `expiresAt` đã hết hạn.
 - Booking tạo sau hơn 15 phút đầu phim được giảm 50% tiền vé sau các hệ số,
-  làm tròn 2 chữ số theo HALF_UP; đồ ăn không giảm. Giá được chốt lúc tạo booking.
+  làm tròn về nguyên đồng theo HALF_UP; đồ ăn không giảm. Giá được chốt lúc tạo booking.
   Gửi voucher cho đơn giảm giá muộn trả `DISCOUNT_NOT_COMBINABLE` (400).
 - Response tạo booking có thêm `lateDiscountAmount`, `voucherDiscountAmount`;
   `discountAmount` là tổng hai khoản. `seatSubtotal` và giá lưu trên từng vé
