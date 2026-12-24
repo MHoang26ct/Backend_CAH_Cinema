@@ -61,7 +61,7 @@ public class AdminShowtimeController {
     /**
      * GET /api/v1/admin/showtime/rooms/{roomId}?date=yyyy-MM-dd
      * Xem toàn bộ showtime của phòng theo ngày (bao gồm mọi status: AVAILABLE, SOLD_OUT, HIDDEN, CANCELLED).
-     * Dùng để admin xem trước khi thực hiện thao tác.
+     * Gồm cả suất còn ở phòng cũ đã thay sơ đồ ghế (giữ roomId thật). Dùng để admin xem trước khi thực hiện thao tác.
      */
     @GetMapping("/rooms/{roomId}")
     public ResponseEntity<?> getShowtimesByRoom(
@@ -76,7 +76,8 @@ public class AdminShowtimeController {
 
     /**
      * POST /api/v1/admin/showtime/cancel-by-room
-     * Batch cancel toàn bộ showtime chưa kết thúc, chưa hủy (kể cả SOLD_OUT, HIDDEN) của phòng trong khoảng ngày.
+     * Batch cancel toàn bộ showtime chưa kết thúc, chưa hủy (kể cả SOLD_OUT, HIDDEN) của phòng trong khoảng ngày,
+     * gồm cả suất ở các ID phòng liên kết do thay sơ đồ ghế.
      * Hủy booking PAID/PENDING, tạo nghĩa vụ hoàn tiền cho payment đã thu và gửi email thông báo.
      */
     @PostMapping("/cancel-by-room")

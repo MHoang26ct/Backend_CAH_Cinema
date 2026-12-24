@@ -24,6 +24,8 @@
 
 `cinemaId` và `roomId` tương ứng được lấy từ path, không cần đưa vào request body.
 
+Danh sách phòng không gồm phòng cũ đã được thay sơ đồ ghế và đang chờ dọn; suất chiếu còn lại của phòng cũ vẫn hoạt động bình thường. Khi tạo hoặc sửa suất, phòng cũ và các phòng thay thế nó được tính là một phòng khi kiểm tra trùng giờ và khoảng cách tối thiểu 30 phút.
+
 Xóa rạp hoặc phòng trả `409 SHOWTIME_SCHEDULE_LOCKED` khi còn suất chưa kết thúc và chưa hủy có vé đã bán hoặc booking đang chờ thanh toán; hãy hủy suất trước. Khi xóa được, chỉ suất chưa kết thúc và chưa hủy bị xóa theo.
 
 ## Public

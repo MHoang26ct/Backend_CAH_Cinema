@@ -22,7 +22,8 @@
 - `format` trong response là `2D`, `3D` hoặc `IMAX`. Request vẫn chấp nhận tên cũ `TYPE_2D`, `TYPE_3D`, `TYPE_IMAX`.
 - `PUT` chuyển `status` sang `CANCELLED` sẽ hủy booking `PENDING`/`PAID` của suất và tạo yêu cầu hoàn 100% cho booking đã thanh toán, giống `cancel-by-room`. Lần cập nhật này chỉ đổi trạng thái; các trường khác giữ như cũ. Suất đã kết thúc không hủy được (`409 SHOWTIME_SCHEDULE_LOCKED`). Không ghi được yêu cầu hoàn tiền thì suất giữ nguyên trạng thái cũ.
 - Suất đã `CANCELLED` không mở lại được: `409 SHOWTIME_SCHEDULE_LOCKED`.
-- `cancel-by-room` hủy mọi suất chưa kết thúc và chưa hủy trong khoảng ngày, gồm `AVAILABLE`, `SOLD_OUT` và `HIDDEN`.
+- `cancel-by-room` hủy mọi suất chưa kết thúc và chưa hủy trong khoảng ngày, gồm `AVAILABLE`, `SOLD_OUT` và `HIDDEN`. Phòng cũ và các phòng thay thế nó (thay sơ đồ ghế) được tính là một phòng.
+- `GET /rooms/{roomId}` gồm cả suất của các phòng liên kết do thay sơ đồ ghế, xếp theo `startTime`; mỗi suất giữ `roomId` thật của nó.
 - `DELETE` trả `409 SHOWTIME_SCHEDULE_LOCKED` khi suất còn booking `PAID`, `CHECKED_IN` hoặc `PENDING` còn hạn thanh toán, kể cả suất đã chiếu.
 
 ## Public

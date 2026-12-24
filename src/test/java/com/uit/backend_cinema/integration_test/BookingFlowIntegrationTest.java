@@ -80,6 +80,18 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
     private com.uit.backend_cinema.modules.cinema.domain.service.CinemaService cinemaService;
 
     @Autowired
+    private com.uit.backend_cinema.modules.seat.domain.service.SeatMapService seatMapService;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.cinema.domain.service.RoomCleanupScheduler roomCleanupScheduler;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.showtime.api.mapper.ShowtimeApiMapper showtimeApiMapper;
+
+    @Autowired
+    private com.uit.backend_cinema.modules.payment.infrastructure.repository.JpaRefundRepository jpaRefundRepository;
+
+    @Autowired
     private com.uit.backend_cinema.modules.movies.infrastructure.repository.JpaMovieRepository jpaMovieRepository;
 
     @Autowired
@@ -430,6 +442,224 @@ public class BookingFlowIntegrationTest extends TestcontainersConfig {
         assertTrue(jpaMovieRepository.findById(movieId).isEmpty());
         assertEquals("Phim thử", movieService.getByIdIncludingDeleted(movieId).getTitle());
         assertTrue(jpaShowtimeRepository.findById(finishedId).isPresent());
+    }
+
+    @Test
+    void replacedRoomIsHiddenFromRoomListButKeepsItsSeatsAndShowtimes() {
+        Long cinemaId = moveSeededRoomToNewCinema();
+
+        Long newRoomId = replaceSeatMapOf(roomId, cinemaId);
+
+        var rooms = roomService.findAllByCinemaId(cinemaId);
+        assertEquals(1, rooms.size());
+        assertEquals("Room 1", rooms.get(0).getRoomName());
+        assertNotEquals(roomId, newRoomId);
+        assertEquals("Room 1", roomService.findById(roomId).getRoomName());
+        assertTrue(jpaSeatRepository.findById(seatId).isPresent());
+        assertEquals(roomId, jpaShowtimeRepository.findById(showtimeId).orElseThrow().getRoomId());
+    }
+
+    @Test
+    void replacedRoomAndItsReplacementShareOneSchedule() {
+        Long cinemaId = moveSeededRoomToNewCinema();
+        LocalDateTime tenAm = java.time.LocalDate.now().plusDays(2).atTime(10, 0);
+        Long movieId = moveSeededShowtimeTo(tenAm);
+        Long newRoomId = replaceSeatMapOf(roomId, cinemaId);
+        Long unrelatedRoomId = createRoom(cinemaId, "Room 2");
+        long before = jpaShowtimeRepository.count();
+
+        assertOverlap(() -> showtimeService.createShowtime(showtimeAt(movieId, newRoomId, tenAm)));
+        assertEquals(before, jpaShowtimeRepository.count());
+
+        showtimeService.createShowtime(showtimeAt(movieId, newRoomId, tenAm.plusHours(8)));
+        showtimeService.createShowtime(showtimeAt(movieId, unrelatedRoomId, tenAm));
+        assertEquals(before + 2, jpaShowtimeRepository.count());
+
+        // Chiều ngược lại: ID phòng cũ cũng phải thấy suất ở phòng mới.
+        assertOverlap(() -> showtimeService.createShowtime(showtimeAt(movieId, roomId, tenAm.plusHours(8))));
+        assertEquals(before + 2, jpaShowtimeRepository.count());
+    }
+
+    @Test
+    void scheduleStaysSharedAfterAnIntermediateRoomIsCleanedUp() {
+        Long cinemaId = moveSeededRoomToNewCinema();
+        LocalDateTime tenAm = java.time.LocalDate.now().plusDays(2).atTime(10, 0);
+        Long movieId = moveSeededShowtimeTo(tenAm);
+        Long secondRoomId = replaceSeatMapOf(roomId, cinemaId);
+        Long thirdRoomId = replaceSeatMapOf(secondRoomId, cinemaId);
+        roomCleanupScheduler.cleanupLegacyRooms();
+        assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject(
+                "select cleaned_up from pending_room_cleanups where old_room_id = ?", Boolean.class, secondRoomId));
+
+        assertOverlap(() -> showtimeService.createShowtime(showtimeAt(movieId, thirdRoomId, tenAm)));
+    }
+
+    @Test
+    void adminListingOfAReplacedRoomIncludesShowsFromEveryLinkedId() {
+        Long cinemaId = moveSeededRoomToNewCinema();
+        var day = java.time.LocalDate.now().plusDays(2);
+        Long movieId = moveSeededShowtimeTo(day.atTime(14, 0));
+        Long newRoomId = replaceSeatMapOf(roomId, cinemaId);
+        Long unrelatedRoomId = createRoom(cinemaId, "Room 2");
+        showtimeService.createShowtime(showtimeAt(movieId, newRoomId, day.atTime(18, 0)));
+        showtimeService.createShowtime(showtimeAt(movieId, newRoomId, day.atTime(8, 0)));
+        showtimeService.createShowtime(showtimeAt(movieId, unrelatedRoomId, day.atTime(10, 0)));
+
+        for (Long requested : List.of(newRoomId, roomId)) {
+            var listed = showtimeService.getShowtimesByRoomAndDate(requested, day);
+            assertEquals(List.of(day.atTime(8, 0), day.atTime(14, 0), day.atTime(18, 0)),
+                    listed.stream().map(s -> s.getStartTime()).toList());
+            // Giữ ID phòng thật của từng suất để sửa giá không bị hiểu là chuyển phòng.
+            assertEquals(List.of(newRoomId, roomId, newRoomId), listed.stream().map(s -> s.getRoomId()).toList());
+        }
+    }
+
+    @Test
+    void oldRoomShowtimeCanBeEditedAndCancelledThroughTheNewRoomListing() {
+        Long cinemaId = moveSeededRoomToNewCinema();
+        var day = java.time.LocalDate.now().plusDays(2);
+        Long movieId = moveSeededShowtimeTo(day.atTime(14, 0));
+        Long bookingId = payForSeededShowtime("old-room-edit");
+        Long newRoomId = replaceSeatMapOf(roomId, cinemaId);
+        var listed = showtimeService.getShowtimesByRoomAndDate(newRoomId, day);
+        assertEquals(1, listed.size());
+
+        var update = showtimeAt(movieId, listed.get(0).getRoomId(), listed.get(0).getStartTime());
+        update.setShowtimeId(listed.get(0).getShowtimeId());
+        update.setStatus(ShowtimeStatus.AVAILABLE);
+        update.setBasePrice(new BigDecimal("120000"));
+        cancellationService.updateShowtime(update);
+
+        var saved = jpaShowtimeRepository.findById(showtimeId).orElseThrow();
+        assertEquals(roomId, saved.getRoomId());
+        assertEquals(0, new BigDecimal("120000").compareTo(saved.getBasePrice()));
+
+        update.setStatus(ShowtimeStatus.CANCELLED);
+        cancellationService.updateShowtime(update);
+
+        assertEquals(ShowtimeStatus.CANCELLED, jpaShowtimeRepository.findById(showtimeId).orElseThrow().getStatus());
+        assertRefundedForShowtimeCancellation(bookingId);
+    }
+
+    @Test
+    void cancellingTheNewRoomAlsoCancelsAndRefundsShowsLeftInTheOldRoom() {
+        Long cinemaId = moveSeededRoomToNewCinema();
+        var day = java.time.LocalDate.now().plusDays(2);
+        Long movieId = moveSeededShowtimeTo(day.atTime(14, 0));
+        Long bookingId = payForSeededShowtime("old-room-cancel");
+        Long newRoomId = replaceSeatMapOf(roomId, cinemaId);
+        Long unrelatedRoomId = createRoom(cinemaId, "Room 2");
+        showtimeService.createShowtime(showtimeAt(movieId, newRoomId, day.atTime(18, 0)));
+        showtimeService.createShowtime(showtimeAt(movieId, unrelatedRoomId, day.atTime(10, 0)));
+
+        assertEquals(2, cancellationService.cancelByRoom(newRoomId, day, day, "maintenance"));
+
+        assertEquals(ShowtimeStatus.CANCELLED, jpaShowtimeRepository.findById(showtimeId).orElseThrow().getStatus());
+        assertEquals(ShowtimeStatus.CANCELLED,
+                showtimeService.getShowtimesByRoomAndDate(newRoomId, day).get(1).getStatus());
+        assertEquals(ShowtimeStatus.AVAILABLE,
+                showtimeService.getShowtimesByRoomAndDate(unrelatedRoomId, day).get(0).getStatus());
+        assertRefundedForShowtimeCancellation(bookingId);
+    }
+
+    @Test
+    void newRoomListingStillWorksForPastShowsOfACleanedUpRoom() {
+        Long cinemaId = moveSeededRoomToNewCinema();
+        var yesterday = java.time.LocalDate.now().minusDays(1);
+        moveSeededShowtimeTo(yesterday.atTime(10, 0));
+        Long newRoomId = replaceSeatMapOf(roomId, cinemaId);
+        roomCleanupScheduler.cleanupLegacyRooms();
+        assertTrue(jpaRoomRepository.findById(roomId).isEmpty());
+
+        var listed = showtimeService.getShowtimesByRoomAndDate(newRoomId, yesterday);
+
+        assertEquals(1, listed.size());
+        var dto = showtimeApiMapper.toShowtimeDetailDTO(listed.get(0));
+        assertEquals(showtimeId, dto.getShowtimeId());
+        assertEquals(roomId, dto.getRoomId());
+        assertNull(dto.getRoomName());
+        assertNull(dto.getCinemaId());
+        assertNull(dto.getCinemaName());
+        assertNull(dto.getMovieTitle());
+    }
+
+    private Long createRoom(Long cinemaId, String name) {
+        var room = new RoomJpaEntity();
+        room.setCinemaId(cinemaId);
+        room.setRoomName(name);
+        return jpaRoomRepository.save(room).getRoomId();
+    }
+
+    private Long payForSeededShowtime(String paymentRef) {
+        Long bookingId = createPendingForCancellation();
+        bookingService.confirmPaymentByGateway(bookingId, paymentRef, "MOMO");
+        return bookingId;
+    }
+
+    private void assertRefundedForShowtimeCancellation(Long bookingId) {
+        var booking = jpaBookingRepository.findById(bookingId).orElseThrow();
+        assertEquals(BookingStatus.CANCELLED, booking.getStatus());
+        var refunds = jpaRefundRepository.findByBookingId(bookingId);
+        assertEquals(1, refunds.size());
+        assertEquals(com.uit.backend_cinema.modules.payment.domain.entity.RefundCause.SHOWTIME_CANCELLED,
+                refunds.get(0).getCause());
+        assertEquals(0, booking.getTotalAmount().compareTo(refunds.get(0).getAmount()));
+    }
+
+    private Long moveSeededRoomToNewCinema() {
+        var cinema = new com.uit.backend_cinema.modules.cinema.infrastructure.entity.CinemaJpaEntity();
+        cinema.setName("Rạp thử");
+        cinema.setAddress("Địa chỉ");
+        Long cinemaId = jpaCinemaRepository.save(cinema).getCinemaId();
+        var room = jpaRoomRepository.findById(roomId).orElseThrow();
+        room.setCinemaId(cinemaId);
+        jpaRoomRepository.save(room);
+        return cinemaId;
+    }
+
+    private Long moveSeededShowtimeTo(LocalDateTime start) {
+        var movie = new com.uit.backend_cinema.modules.movies.infrastructure.entity.MovieJpaEntity();
+        movie.setTitle("Phim thử");
+        movie.setDuration(120);
+        movie.setAgeRating("P");
+        Long movieId = jpaMovieRepository.save(movie).getMovieId();
+        var showtime = jpaShowtimeRepository.findById(showtimeId).orElseThrow();
+        showtime.setMovieId(movieId);
+        showtime.setStartTime(start);
+        showtime.setEndTime(start.plusHours(2));
+        jpaShowtimeRepository.save(showtime);
+        return movieId;
+    }
+
+    /** Thay sơ đồ ghế và trả ID phòng mới (phòng duy nhất còn hiện trong danh sách lúc này). */
+    private Long replaceSeatMapOf(Long oldRoomId, Long cinemaId) {
+        var seatType = new com.uit.backend_cinema.modules.seat.domain.entity.SeatType();
+        seatType.setSeatTypeId(seatTypeId);
+        var newSeat = new com.uit.backend_cinema.modules.seat.domain.entity.Seat();
+        newSeat.setSeatRow(BigDecimal.ONE);
+        newSeat.setSeatCol(BigDecimal.valueOf(2));
+        newSeat.setSeatType(seatType);
+        newSeat.setStatus(SeatStatus.ACTIVE);
+        newSeat.setIsDeleted(false);
+        seatMapService.replaceSeatMap(oldRoomId, List.of(newSeat));
+        return roomService.findAllByCinemaId(cinemaId).get(0).getRoomId();
+    }
+
+    private com.uit.backend_cinema.modules.showtime.domain.entity.Showtime showtimeAt(
+            Long movieId, Long targetRoomId, LocalDateTime start) {
+        var showtime = new com.uit.backend_cinema.modules.showtime.domain.entity.Showtime();
+        showtime.setMovieId(movieId);
+        showtime.setRoomId(targetRoomId);
+        showtime.setFormat(MovieFormat.TYPE_2D);
+        showtime.setStartTime(start);
+        showtime.setBasePrice(new BigDecimal("100000"));
+        return showtime;
+    }
+
+    private void assertOverlap(org.junit.jupiter.api.function.Executable action) {
+        var exception = assertThrows(com.uit.backend_cinema.common.exception.BusinessException.class, action);
+        assertEquals(com.uit.backend_cinema.common.exception.ErrorCode.VALIDATION_FAILED, exception.getCode());
+        assertEquals("Suất chiếu trùng lặp với suất chiếu hiện có", exception.getMessage());
     }
 
     private void assertScheduleLocked(org.junit.jupiter.api.function.Executable action) {

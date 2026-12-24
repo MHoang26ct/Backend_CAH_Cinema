@@ -99,6 +99,11 @@ public class ShowtimeRepositoryImpl implements ShowtimeRepository {
     }
 
     @Override
+    public List<Long> findLinkedRoomIds(Long roomId) {
+        return jpaShowtimeRepository.findLinkedRoomIds(roomId);
+    }
+
+    @Override
     public MovieShowtimes findShowtimesByMovieId(Long movieId, LocalDate date) {
         // Query toàn bộ suất chiếu của 1 phim trong ngày [00:00, 00:00 ngày kế tiếp)
         LocalDateTime startOfDay = date.atStartOfDay();
@@ -167,8 +172,8 @@ public class ShowtimeRepositoryImpl implements ShowtimeRepository {
     }
 
     @Override
-    public List<Showtime> findActiveByRoomIdBetweenDates(Long roomId, LocalDateTime from, LocalDateTime to) {
-        return jpaShowtimeRepository.findActiveByRoomIdBetweenDates(roomId, from, to).stream()
+    public List<Showtime> findActiveByRoomIdsBetweenDates(List<Long> roomIds, LocalDateTime from, LocalDateTime to) {
+        return jpaShowtimeRepository.findActiveByRoomIdsBetweenDates(roomIds, from, to).stream()
                 .map(mapper::toDomain)
                 .toList();
     }
