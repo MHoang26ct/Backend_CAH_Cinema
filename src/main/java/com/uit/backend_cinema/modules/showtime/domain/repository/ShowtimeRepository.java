@@ -30,6 +30,9 @@ public interface ShowtimeRepository {
     List<Showtime> findAllByRoomIdAndDate(Long roomId, LocalDate date);
     List<CinemaShowtimes> findShowtimesByCinemaId(Long cinemaId, LocalDate date);
 
+    /** Các ID phòng khác của cùng một phòng thật (sinh ra do thay sơ đồ ghế), không gồm ID truyền vào. */
+    List<Long> findLinkedRoomIds(Long roomId);
+
     /** Tìm showtime chưa hủy (AVAILABLE, SOLD_OUT, HIDDEN) của phòng trong khoảng thời gian (dùng cho batch cancel) */
     List<Showtime> findActiveByRoomIdBetweenDates(Long roomId, LocalDateTime from, LocalDateTime to);
 

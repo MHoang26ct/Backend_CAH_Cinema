@@ -16,8 +16,10 @@ import java.time.LocalDate;
 import com.uit.backend_cinema.modules.booking.domain.repository.BookingRepository;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import com.uit.backend_cinema.common.exception.BusinessException;
+import com.uit.backend_cinema.common.exception.ErrorCode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -205,5 +208,90 @@ class ShowtimeModuleServiceTest {
         showtimeService.createShowtime(newShowtime);
 
         verify(showtimeRepository).save(newShowtime);
+    }
+
+    @Test
+    @DisplayName("Showtime module: tạo suất trùng giờ với suất ở phòng liên kết bị từ chối")
+    void createShowtimeRejectsOverlapInLinkedRoom() {
+        ShowtimeRepository showtimeRepository = mock(ShowtimeRepository.class);
+        ShowtimeService showtimeService = serviceWithLinkedShowtime(showtimeRepository, linkedShowtime(0));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> showtimeService.createShowtime(validShowtime()));
+
+        assertEquals(ErrorCode.VALIDATION_FAILED, ex.getCode());
+        assertEquals("Suất chiếu trùng lặp với suất chiếu hiện có", ex.getMessage());
+        verify(showtimeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Showtime module: đổi giờ sang trùng suất ở phòng liên kết bị từ chối")
+    void updateShowtimeRejectsOverlapInLinkedRoom() {
+        ShowtimeRepository showtimeRepository = mock(ShowtimeRepository.class);
+        ShowtimeService showtimeService = serviceWithLinkedShowtime(showtimeRepository, linkedShowtime(0));
+        Showtime existing = validShowtime();
+        existing.setShowtimeId(5L);
+        existing.setStartTime(existing.getStartTime().plusHours(5));
+        existing.setOriginalDurationMicros(120 * 60_000_000L);
+        when(showtimeRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(existing));
+        Showtime update = validShowtime();
+        update.setShowtimeId(5L);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> showtimeService.updateShowtime(update));
+
+        assertEquals("Suất chiếu trùng lặp với suất chiếu hiện có", ex.getMessage());
+        verify(showtimeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Showtime module: phòng liên kết cũng phải cách nhau ít nhất 30 phút")
+    void createShowtimeEnforcesGapWithLinkedRoom() {
+        ShowtimeRepository showtimeRepository = mock(ShowtimeRepository.class);
+        // Suất mới 10:00-12:00; suất liên kết bắt đầu 12:29 rồi 12:30.
+        ShowtimeService tooClose = serviceWithLinkedShowtime(showtimeRepository, linkedShowtime(149));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> tooClose.createShowtime(validShowtime()));
+        assertEquals("Khoảng cách giữa 2 suất chiếu phải ít nhất 30 phút", ex.getMessage());
+
+        ShowtimeRepository otherRepository = mock(ShowtimeRepository.class);
+        ShowtimeService exactGap = serviceWithLinkedShowtime(otherRepository, linkedShowtime(150));
+        Showtime accepted = validShowtime();
+        exactGap.createShowtime(accepted);
+        verify(otherRepository).save(accepted);
+    }
+
+    @Test
+    @DisplayName("Showtime module: suất đã hủy ở phòng liên kết không chặn lịch")
+    void createShowtimeIgnoresCancelledShowtimeInLinkedRoom() {
+        ShowtimeRepository showtimeRepository = mock(ShowtimeRepository.class);
+        Showtime cancelled = linkedShowtime(0);
+        cancelled.setStatus(ShowtimeStatus.CANCELLED);
+        ShowtimeService showtimeService = serviceWithLinkedShowtime(showtimeRepository, cancelled);
+        Showtime showtime = validShowtime();
+
+        showtimeService.createShowtime(showtime);
+
+        verify(showtimeRepository).save(showtime);
+    }
+
+    private Showtime linkedShowtime(int minutesAfterNewStart) {
+        Showtime showtime = validShowtime();
+        showtime.setShowtimeId(100L);
+        showtime.setRoomId(9L);
+        showtime.setStartTime(showtime.getStartTime().plusMinutes(minutesAfterNewStart));
+        showtime.setEndTime(showtime.getStartTime().plusHours(2));
+        return showtime;
+    }
+
+    private ShowtimeService serviceWithLinkedShowtime(ShowtimeRepository showtimeRepository, Showtime linked) {
+        MovieService movieService = mock(MovieService.class);
+        Movie movie = new Movie();
+        movie.setDuration(120);
+        doReturn(movie).when(movieService).getById(2L);
+        when(showtimeRepository.findLinkedRoomIds(1L)).thenReturn(List.of(9L));
+        when(showtimeRepository.findAllByRoomIdAndDate(9L, linked.getStartTime().toLocalDate()))
+                .thenReturn(List.of(linked));
+        return new ShowtimeService(showtimeRepository, movieService,
+                mock(BookingRepository.class), Clock.systemDefaultZone());
     }
 }

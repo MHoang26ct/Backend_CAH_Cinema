@@ -261,10 +261,16 @@ public class ShowtimeService {
             throw new BusinessException("Suất chiếu không được kéo dài quá 08:00 ngày hôm sau", ErrorCode.VALIDATION_FAILED);
         }
 
+        // Thay sơ đồ ghế tạo ID phòng mới cho cùng một phòng thật, nên phải xét lịch của mọi ID liên kết.
+        List<Long> roomIds = new ArrayList<>(showtimeRepository.findLinkedRoomIds(newShowtime.getRoomId()));
+        roomIds.add(newShowtime.getRoomId());
+
         List<Showtime> existingShowtimes = new ArrayList<>();
-        existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(newShowtime.getRoomId(), startDate.minusDays(1)));
-        existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(newShowtime.getRoomId(), startDate));
-        existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(newShowtime.getRoomId(), startDate.plusDays(1)));
+        for (Long roomId : roomIds) {
+            existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(roomId, startDate.minusDays(1)));
+            existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(roomId, startDate));
+            existingShowtimes.addAll(showtimeRepository.findAllByRoomIdAndDate(roomId, startDate.plusDays(1)));
+        }
 
         for (Showtime showtime : existingShowtimes) {
             if (Boolean.TRUE.equals(showtime.getIsDeleted()) || showtime.getStatus() == ShowtimeStatus.CANCELLED) {

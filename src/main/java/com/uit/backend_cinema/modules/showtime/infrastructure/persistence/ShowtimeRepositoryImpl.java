@@ -99,6 +99,11 @@ public class ShowtimeRepositoryImpl implements ShowtimeRepository {
     }
 
     @Override
+    public List<Long> findLinkedRoomIds(Long roomId) {
+        return jpaShowtimeRepository.findLinkedRoomIds(roomId);
+    }
+
+    @Override
     public MovieShowtimes findShowtimesByMovieId(Long movieId, LocalDate date) {
         // Query toàn bộ suất chiếu của 1 phim trong ngày [00:00, 00:00 ngày kế tiếp)
         LocalDateTime startOfDay = date.atStartOfDay();

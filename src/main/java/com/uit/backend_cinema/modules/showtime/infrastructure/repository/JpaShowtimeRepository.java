@@ -64,6 +64,22 @@ public interface JpaShowtimeRepository extends JpaRepository<ShowtimeJpaEntity, 
     """)
     List<ShowtimeJpaEntity> lockUnfinishedByMovieId(@Param("movieId") Long movieId, @Param("now") LocalDateTime now);
 
+    /**
+     * Đi theo mọi bản ghi thay sơ đồ ghế, kể cả đã dọn, vì phòng trung gian có thể được dọn trước phòng cũ hơn.
+     * UNION loại dòng trùng nên truy vấn luôn dừng. CAST để chạy được với cả cột INT lẫn BIGINT.
+     */
+    @Query(value = """
+        with recursive linked(room_id) as (
+            select cast(:roomId as bigint)
+          union
+            select cast(case when p.old_room_id = l.room_id then p.new_room_id else p.old_room_id end as bigint)
+            from linked l
+            join pending_room_cleanups p on l.room_id in (p.old_room_id, p.new_room_id)
+        )
+        select room_id from linked where room_id <> :roomId
+    """, nativeQuery = true)
+    List<Long> findLinkedRoomIds(@Param("roomId") Long roomId);
+
     /** Cùng điều kiện với JpaBookingRepository.hasScheduleBlockingBookings, cho nhiều suất. */
     @Query(value = """
         select exists(select 1 from bookings
